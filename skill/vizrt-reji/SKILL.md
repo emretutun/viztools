@@ -20,6 +20,10 @@ netlestirir, plani (`kumanda.json`) duzeltir ve yeniden uretirsin.
   Mevcut bir projede calisma istenirse (viztools ile uretilmemis), once sor.
 - Uretilen uygulamayi ya da engine'e komut gonderen bir seyi kendiliginden calistirma.
   Dogrulama `dotnet build` ile yapilir. Kullanici isterse kendisi calistirir.
+  Tek istisna dokum modu: `python dogrula.py` uygulamayi `/dokum` ile calistirir; bu modda uygulama hicbir
+  yere baglanmaz, gonderecegi komutlari dosyaya yazar. Reji mantigini (sablon, analiz, uretec) degistirdiysen
+  `python dogrula.py` calistir: AYNI ise bozulan yok; FARK VAR ise farki oku, istenen degisiklikse
+  `python dogrula.py --onayla`, degilse duzelt. Yeni sahne: `python dogrula.py --ekle scenes\AD\AD.json`.
 - Commit, push yapma; kullanici isterse yap.
 
 ## Arayuz

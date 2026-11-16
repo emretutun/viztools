@@ -128,6 +128,32 @@ python vizapp.py ... --kelebek /YOL/KELEBEK --kelebek-via kelebekler.via --keleb
 AL butonları duruma bakmadan gönderir: uygulama yeniden açıldığında ekranda kalan grafik de alınabilir.
 Buton yazısının sonundaki `(F3)` gibi tuş o butonun kısayoludur; Designer'da yazıyı değiştirmek yeter.
 
+## Engine'siz doğrulama (döküm)
+
+Araçta yapılan bir değişiklik, daha önce çalışan bir sahnenin uygulamasını bozdu mu? Engine açmadan görülür:
+
+```
+python dogrula.py                             bütün kayıtlı sahneler
+python dogrula.py HT_SPOR_KJ_v5               yalnızca o sahne
+python dogrula.py --ekle scenes\AD\AD.json    yeni sahneyi doğrulamaya ekle
+python dogrula.py --onayla [AD]               şimdiki dökümü onaylı kopya yap
+```
+
+Her sahne için uygulama geçici bir klasöre üretilir, derlenir ve **döküm modunda** (`uygulama.exe /dokum cikti.txt`)
+çalıştırılır. Bu modda uygulama hiçbir engine'e bağlanmaz ve hiçbir komut göndermez; sabit bir senaryoyu oynatır
+(tekli, yeni yazı, çiftli, AL, bant geçişi, kulakçıklar, özel türler, öğeler, TÜMÜNÜ AL) ve her butonda engine'e
+göndereceği komutları dosyaya yazar. Çıkan döküm `dogrulama\<AD>.dokum.txt` ile karşılaştırılır:
+
+- `AYNI`: o sahnenin uygulaması eskisiyle aynı komutları gönderiyor.
+- `FARK VAR`: hangi butonda hangi komutun değiştiği gösterilir. İstenen bir değişiklikse `--onayla`, değilse hata.
+
+Döküm, uygulamanın ne **gönderdiğini** doğrular; sahnenin o komutla doğru göründüğünü değil. Bir dökümün gerçekten
+"doğru" sayılması için o sahnenin uygulaması engine'de bir kez denenmiş olmalı. Şu an engine'de denenip onaylananlar:
+HT_SPOR_KJ_v5 ve ShowHaber2016-2. Diğer beşi (2026_HT_KJ_V02, KJ_TUM_V7, KJ_TUM_V10, KJ_TUM_V13,
+CUMARTESI_SURPRIZI_V2) şimdilik yalnızca "değişti mi" sorusunu yanıtlar; engine'de denendikçe kesinleşir.
+
+`dogrulama\<AD>.tarama.json` taramanın sadeleştirilmiş kopyasıdır; IP içeren yazılar kayda girmez.
+
 ## Kurallar
 
 - Yalnızca `127.0.0.1`. Araç başka adrese bağlanmaz; yazma komutları (SET, START, LOAD, SAVE ...) gönderilmeden reddedilir.

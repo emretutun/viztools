@@ -14,5 +14,9 @@ SKILL.md'deki akisi izle. Skill kurulu degilse once `python kur.py` calistirmasi
 - Yalnizca 127.0.0.1. Baska IP'ye baglanma; sahne scriptlerindeki yayin PC IP'lerine bir sey basma.
 - Viz sahnelerine ve veritabanlarina (Graphic Hub dahil) yazma; viztools yalnizca GET gonderir, bunu gevsetme.
 - Kullanicinin mevcut, canli projelerine dokunma; yalnizca viztools ile uretilmis (kumanda.json olan) uygulamalari guncelle.
-- Uretilen uygulamayi kendiliginden calistirma; dogrulama `dotnet build` ile.
+- Uretilen uygulamayi kendiliginden calistirma; dogrulama `dotnet build` ve `python dogrula.py` ile.
+  Tek istisna dokum modu (`<uygulama>.exe /dokum cikti.txt`, dogrula.py bunu kullanir): hicbir yere baglanmaz,
+  hicbir komut gondermez. Bu garantiyi (REBase/Vizrt.cs: Connect ve SendPack) gevsetme.
+- Reji mantigina (sablon/winforms, analiz.py, uretec.py) dokunduktan sonra `python dogrula.py` calistir;
+  FARK VAR cikarsa farki oku, istenen degisiklikse `--onayla`, degilse duzelt.
 - Commit/push yalnizca kullanici isterse.

@@ -27,7 +27,8 @@ namespace __NS__
         public string IP { set; get; } = "";
         public int Port { set; get; } = 6100; //RenderEngineDefaultPort.VIZRT;
         public int Active { set; get; }
-        public bool isConnected { get { return Client.isConnected; } }
+        // viztools: dokum modunda (VizrtExt.Dokum) uygulama hicbir yere baglanmaz; komutlar listeye yazilir
+        public bool isConnected { get { return VizrtExt.Dokum != null || Client.isConnected; } }
         public int EngineType { set; get; }
         public bool heartbeat { set; get; }
 
@@ -170,6 +171,7 @@ namespace __NS__
 
         public bool Connect()
         {
+            if (VizrtExt.Dokum != null) return false;   // dokum modu: baglanti ACILMAZ
             if (DenyIP(IP)) return false;
 
             Client.IP = IP;
@@ -215,6 +217,11 @@ namespace __NS__
 
         public int SendPack(string command, int ProccessCode)
         {
+            if (VizrtExt.Dokum != null)   // dokum modu: aga gitmez, yalnizca kaydedilir
+            {
+                VizrtExt.Dokum.Add((ID == 2 ? "[GRAFIK-1] " : "") + command);
+                return -1;
+            }
             if (!Client.isConnected)
                 return -1;
 

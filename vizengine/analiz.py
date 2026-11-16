@@ -408,7 +408,11 @@ def analiz_et(model: dict) -> dict:
     for t in yalniz_ciftli:
         isim_gibi = t.get("fotolu") or re.search(r"ISIM|TELEFON|(^|_)TEL(_|$)|KONUK", t["kod"].upper())   # isim + unvan: bant degil
         if not isim_gibi and (normal_yeri is None or t["ust_yol"] == normal_yeri):
-            bantlar.append({"anahtar": _anahtar(ad(t)) or t["kod"], "etiket": t["etiket"], "tek": t["kod"], "cift": t["kod"]})
+            # Adi yalnizca TEK / CIFT / KJ'den olusan bant (KJ_TEK) ana banttir; ana bant zaten varsa kendi koduyla ayri bant olur
+            anahtar_ = _anahtar(ad(t))
+            if anahtar_ == "" and any(b["anahtar"] == "" for b in bantlar):
+                anahtar_ = t["kod"]
+            bantlar.append({"anahtar": anahtar_, "etiket": t["etiket"], "tek": t["kod"], "cift": t["kod"]})
         else:
             ozeller.append({"kod": t["kod"], "etiket": t["etiket"] + " VER"})
     # NORMAL bant basa

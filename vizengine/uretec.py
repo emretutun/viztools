@@ -190,8 +190,9 @@ def dogrula(plan: dict, model: dict) -> list[str]:
 #  URETILEN C# DOSYALARI
 # =========================================================================
 BANT_ALANI = "altbant"
-SABLON_SURUMU = 10          # Main.Kj.cs / KjTipleri.cs mantigi degisince artar; guncellemede eski surum yenilenir
-SABLON_MANTIK = ("Main.Kj.cs", "KjTipleri.cs", "VizrtExt.cs", "KelebekForm.cs", "KelebekTipleri.cs")
+SABLON_SURUMU = 11          # Main.Kj.cs / KjTipleri.cs mantigi degisince artar; guncellemede eski surum yenilenir
+SABLON_MANTIK = ("Main.Kj.cs", "KjTipleri.cs", "VizrtExt.cs", "KelebekForm.cs", "KelebekTipleri.cs",
+                 "Program.cs", os.path.join("REBase", "Vizrt.cs"))   # son ikisi: dokum modu
 
 
 def sablon_surumu(proje: str) -> int:

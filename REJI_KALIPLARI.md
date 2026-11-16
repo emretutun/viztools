@@ -31,7 +31,7 @@ Canli uygulamalara dokunulmaz; bu belge onlarin yerine gecen bilgidir.
 | Satir bazli bant: ust ve alt satir ayri animasyonla girer; ciftli = ust satir, 1000 ms, alt satir; yazi degisince yalnizca degisen satir kendi yuvalari arasinda doner; ciftliden tekliye: `ALT_KJ_OUT`, 1000 ms, ust satir | HT `TekliKJ_Ver`, `CiftliKJ_Ver`, `CiftliKJ_Degis`, `AltKJ_Al` | `bantlar[].alt_satir`, `alt_cikis`; sablon `SatirliVer`. Analiz ayni yerdeki `UST_x` / `ALT_x` ciftini bant yapar |
 | Yuvasi olmayan isim / telefon yayindayken yeni yazi: OUT, bekleme, yazi, IN | HT `gnz_Isim_degis` 600 ms, `gnz_Telefon_Ver` 250 ms | Sablon `OzelDegisBeklemeMs` (600) |
 | Isim / telefon yazi alani director'un animasyonunda gecmeyebilir; adindan bulunur | HT `ISIMLIK_KJ` + `TITR_KJ`, `TEL_ISIMLIK_KJ` + `TEL_TITR_KJ` | Analiz `_isim_alanlari` |
-| AL butonlari duruma bakmadan gonderir (uygulama yeniden acilinca ekranda kalan grafik alinabilir); TUMUNU AL bandi, isim / telefonu ve logoyu her zaman alir | HT `KJ_AL`, `TumunuAL`; HTSPOR `TumunuAL_force` | Sablon: KJ AL ve ozel AL hep acik; kayitta yoksa secili bandin / alanin cikisini gonderir |
+| AL butonlari duruma bakmadan gonderir (uygulama yeniden acilinca ekranda kalan grafik alinabilir); TUMUNU AL bandi, isim / telefonu ve logoyu her zaman alir (ayni cikis tek tiklamada bir kez gonderilir) | HT `KJ_AL`, `TumunuAL`; HTSPOR `TumunuAL_force` | Sablon: KJ AL ve ozel AL hep acik; kayitta yoksa secili bandin / alanin cikisini gonderir |
 | Sahne her VER'de degil, yuklu degilse yuklenir | Hepsi (`SceneLoadCheck`) | Sablon `SahneyiHazirla` |
 | VER'den sonra listede bir alt satira gecilir; F7 KJ AL, F8 TUMUNU AL | Hepsi | Sablonda var |
 

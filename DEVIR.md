@@ -83,6 +83,7 @@ python vizuret.py --plan <uygulama>\kumanda.json --hedef <uygulama> --guncelle -
 | `sablon\winforms\` | Uygulama sablonu (sahneden bagimsiz kod) |
 | `skill\vizrt-reji\` | Claude'un is akisi ve kurallari |
 | `ogrenilen\` | Sahneye ozel, canli uygulamalardan ogrenilmis ayarlar (FON, logo yazisi); analiz kendiliginden uygular |
+| `dogrula.py` / `dogrulama\` | Engine'siz dogrulama: sahne basina tarama kopyasi ve onayli komut dokumu |
 | `scenes\` | Taramalar ve analiz raporlari (makineye ozel) |
 
 ## Kelebek eklemek
@@ -106,6 +107,27 @@ Sonra KJ sahnesi yukluyken listeden eklenecekleri isaretleyip uretin ya da gunce
 - Komut satirinda: `python vizapp.py ... --kelebek /YOL/KELEBEK --kelebek-via dosya.via --kelebekler hepsi`.
 - Tuvalin ustundeki **Kelebek penceresi** gorunumu, uygulamadaki KELEBEK penceresini gosterir (listeden bir kelebege
   tiklayinca pencere sayisi ona gore degisir); yalnizca gosterir, duzenlenmez.
+
+## Engine'siz dogrulama (dokum)
+
+Aracta yapilan bir degisiklik, calisan bir sahnenin uygulamasini bozdu mu? Engine acmadan gorulur:
+
+    python dogrula.py                             butun kayitli sahneler
+    python dogrula.py HT_SPOR_KJ_v5               yalnizca o sahne
+    python dogrula.py --ekle scenes\AD\AD.json    yeni sahneyi dogrulamaya ekle
+    python dogrula.py --onayla [AD]               simdiki dokumu onayli kopya yap
+
+Her sahne icin uygulama gecici klasore uretilir, derlenir ve dokum modunda (`uygulama.exe /dokum cikti.txt`)
+calistirilir. Bu modda uygulama hicbir engine'e baglanmaz, hicbir komut gondermez (REBase/Vizrt.cs: Connect false
+doner, SendPack komutu listeye yazar); sabit senaryoyu oynatir (Main.Kj.cs: DokumCalistirAsync) ve her butonda
+gonderecegi komutlari dosyaya yazar. Sonuc `dogrulama\<AD>.dokum.txt` ile karsilastirilir: AYNI ya da FARK VAR.
+Fark istenen bir degisiklikse `--onayla`, degilse hatadir.
+
+Dokum uygulamanin ne GONDERDIGINI dogrular, sahnenin dogru gorundugunu degil. Engine'de denenip onaylananlar:
+HT_SPOR_KJ_v5, ShowHaber2016-2. Digerleri (2026_HT_KJ_V02, KJ_TUM_V7/V10/V13, CUMARTESI_SURPRIZI_V2) simdilik
+yalnizca degisikligi yakalar; engine'de denendikce kesinlesir.
+
+Senaryoya yeni bir davranis eklenince (yeni buton turu vb.) DokumCalistirAsync'e adim ekle, yoksa dokum onu gormez.
 
 ## Guncellemede plan onarimi
 

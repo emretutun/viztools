@@ -16,6 +16,17 @@ namespace __NS__
         /// Not: RENDERER*MAIN_LAYER komutlari Artist duzenleme modunda reddedilir; Artist On Air olmalidir.
         /// </summary>
         public static bool GosterDevam { get; set; }
+
+        /// <summary>
+        /// DOKUM MODU (uygulama "/dokum cikti.txt" ile acilinca): null degilse uygulama hicbir engine'e baglanmaz;
+        /// gonderilecek her komut aga degil bu listeye yazilir. viztools'un dogrula.py'si bununla "her buton ne
+        /// gonderir" dokumunu cikarir ve onayli kopyayla karsilastirir.
+        /// </summary>
+        public static List<string>? Dokum { get; set; }
+        public static string DokumDosyasi { get; set; } = "";
+
+        /// <summary>Doluyken ayni director bir kez baslatilir (TUMUNU AL: ayni cikis iki kez gonderilmesin).</summary>
+        public static HashSet<string>? TekSefer { get; set; }
         public static string KatmanSahnesi { get; set; } = "";
         private static bool stageBasladi;
 
@@ -58,6 +69,7 @@ namespace __NS__
         /// <summary>Director'u (tam yol, orn. "$KJ$TEK_KJ$IN") baslatir.</summary>
         public static void Start(this Vizrt viz, string scene, string directorPath)
         {
+            if (TekSefer != null && !TekSefer.Add(directorPath)) return;
             if (!Katmanda(scene))
             {
                 viz.Send("SCENE*" + scene + "*STAGE*DIRECTOR*" + directorPath + " START");

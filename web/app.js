@@ -41,7 +41,9 @@ async function refreshStatus() {
       document.body.appendChild(eskiUyari);
     }
     $("#engineDot").className = "dot" + (s.engine ? " on" : "");
-    $("#engineHint").textContent = s.engine ? (s.layers.MAIN_SCENE || "boş sahne") : "engine kapalı";
+    $("#engineHint").textContent = s.engine ? "Engine bağlı" : "Engine kapalı";
+    $("#engineSahne").textContent = !s.engine ? "Engine kapalı. Viz Artist'i açın ya da yandaki yollardan birini kullanın."
+      : s.layers.MAIN_SCENE ? "Şu an açık: " + s.layers.MAIN_SCENE : "Engine bağlı ama açık sahne yok. Artist'te sahneyi açın.";
     $("#btnScan").disabled = !s.engine || s.scanning;
     if (s.scanning) {
       $("#progress").hidden = false;
@@ -73,7 +75,7 @@ async function refreshStatus() {
     });
     if (!tr.childElementCount) tr.appendChild(el("div", "muted small", "Henüz tarama yok."));
     if (s.loaded && (!MODEL || MODEL.scene.scanned_at !== s.loaded.scanned_at)) await loadModel();
-  } catch (e) { $("#engineHint").textContent = "sunucu yok"; }
+  } catch (e) { $("#engineHint").textContent = "viztools kapalı"; $("#engineSahne").textContent = "viztools penceresi kapanmış. viztools.bat'ı yeniden açın."; }
 }
 
 async function loadModel() {
@@ -96,6 +98,10 @@ async function loadModel() {
     if (closed.length) { const b = el("button", "btn", "Kapalı listesini kopyala"); b.onclick = () => copy(closed.map(d => d.name_path).join("\n"), "Kapalı director listesi"); w.appendChild(b); }
   } else w.hidden = true;
   $("#actions").hidden = false;
+  $("#yuklu").hidden = false;
+  $("#adimSahne").textContent = s.name;
+  document.querySelectorAll(".adim, #btnAgac").forEach(b => { b.disabled = false; if (b.dataset.sayfa !== "agac") b.title = ""; });
+  document.querySelector('.adim[data-sayfa="sahne"]').classList.add("bitti");
   $("#cntDir").textContent = MODEL.directors.length; $("#cntCon").textContent = MODEL.containers.length;
   denetimYukle();
   renderTree(); renderDetail(null);
@@ -229,7 +235,8 @@ async function denetimYukle() {
   let d;
   try { d = await api("/api/denetim"); } catch (e) { kutu.innerHTML = ""; kutu.appendChild(el("div", "empty", e.message)); return; }
   const sorun = d.sayim.hata + d.sayim.uyari;
-  const say = $("#cntDen"); say.textContent = sorun || "✓"; say.className = "count " + (d.sayim.hata ? "kotu" : sorun ? "orta" : "iyi");
+  const say = $("#cntDen"); say.hidden = false; say.textContent = sorun || "✓"; say.className = "count " + (d.sayim.hata ? "kotu" : sorun ? "orta" : "iyi");
+  say.title = sorun ? `${d.sayim.hata} hata, ${d.sayim.uyari} uyarı` : "Sorun bulunamadı";
   kutu.innerHTML = "";
   const [sinif, baslik, acik] = DEN_SONUC[d.sonuc];
   const ust = el("div", "den-ust " + sinif);
@@ -237,6 +244,7 @@ async function denetimYukle() {
   ust.appendChild(el("span", "den-say", `${d.sayim.hata} hata · ${d.sayim.uyari} uyarı · ${d.sayim.bilgi} bilgi`));
   const b1 = el("button", "btn", "Kuralları aç"); b1.onclick = () => api("/api/open?what=kurallar").catch(e => toast(e.message, true)); ust.appendChild(b1);
   const b2 = el("button", "btn", "Raporu aç"); b2.onclick = () => api("/api/open?what=denetim").catch(e => toast(e.message, true)); ust.appendChild(b2);
+  const b3 = el("button", "btn primary", d.sonuc === "eksik" ? "Yine de uygulamaya geç" : "Devam: uygulama"); b3.onclick = () => sayfaSec("uyg"); ust.appendChild(b3);
   kutu.appendChild(ust);
 
   const t = d.taninan, tan = el("div", "den-tan");
@@ -272,13 +280,20 @@ $("#viaFile").onchange = () => { if ($("#viaFile").value) $("#viaPath").value = 
 $("#layer").onchange = () => { LAYER = $("#layer").value; if (SEL) renderDetail(SEL); };
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   document.querySelectorAll(".tab").forEach(x => x.classList.remove("active")); t.classList.add("active");
-  const uyg = t.dataset.tab === "uyg", den = t.dataset.tab === "den";
-  $("#uyg").hidden = !uyg; $("#den").hidden = !den; $("#split").hidden = uyg || den;
-  document.querySelectorAll(".tree-only").forEach(x => x.hidden = uyg || den);
-  if (uyg) { uygYukle(); return; }
-  if (den) { denetimYukle(); return; }
   TAB = t.dataset.tab; SEL = null; renderTree(); renderDetail(null);
 });
+
+/** Adimlar: sahne -> den(etim) -> uyg(ulama); agac: director / container agaci (gelismis). */
+function sayfaSec(ad) {
+  if (ad !== "sahne" && !MODEL) { toast("Önce bir sahne yükleyin", true); return; }
+  [["sahne", "sayfaSahne"], ["den", "den"], ["uyg", "uyg"], ["agac", "sayfaAgac"]].forEach(([k, id]) => ($("#" + id).hidden = k !== ad));
+  document.querySelectorAll("[data-sayfa]").forEach(b => b.classList.toggle("active", b.dataset.sayfa === ad));
+  if (ad === "den") denetimYukle();
+  if (ad === "uyg") uygYukle();
+  if (ad === "agac") { renderTree(); renderDetail(SEL); }
+}
+document.querySelectorAll("[data-sayfa]").forEach(b => b.onclick = () => sayfaSec(b.dataset.sayfa));
+document.querySelectorAll("[data-git]").forEach(b => b.onclick = () => sayfaSec(b.dataset.git));
 $("#search").oninput = renderTree;
 $("#btnExpand").onclick = () => setAll(true);
 $("#btnCollapse").onclick = () => setAll(false);
@@ -287,7 +302,7 @@ $("#btnVizScript").onclick = async () => { try { const r = await api("/api/vizsc
 $("#btnSend").onclick = async () => { try { const r = await api("/api/send", { command: $("#cmd").value }); $("#cmdOut").textContent = r.result; } catch (e) { $("#cmdOut").textContent = e.message; } };
 $("#cmd").onkeydown = (e) => { if (e.key === "Enter") $("#btnSend").click(); };
 document.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); $("#search").focus(); $("#search").select(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f" && !$("#sayfaAgac").hidden) { e.preventDefault(); $("#search").focus(); $("#search").select(); }
   if (e.key === "Escape" && document.activeElement === $("#search")) { $("#search").value = ""; renderTree(); }
 });
 

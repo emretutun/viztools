@@ -28,10 +28,10 @@ netlestirir, plani (`kumanda.json`) duzeltir ve yeniden uretirsin.
 
 ## Arayuz
 
-Ayni is `__VIZTOOLS__\viztools.bat` arayuzunun **Reji uygulamasi** sekmesinden de yapilir
+Ayni is `__VIZTOOLS__\viztools.bat` arayuzunden de yapilir (ustte uc adim: 1 Sahne, 2 Denetim, 3 Uygulama)
 (sahneyi tara; ustteki seride ad; ortadaki tuvalde paneli gor ve duzenle; Uret ve derle; sahne degisince
-Mevcut uygulamayi guncelle). Sag panel: **Duzenle** (secili kontrolun yazisi, konumu, boyutu), **Kalemler**
-(panelde ne cikacagi), **Kelebekler**, **Notlar**. Kullanici arayuzu kullaniyorsa ona sekmeyi tarif et; komutlari
+Mevcut uygulamayi guncelle). Sag panel: **Duzenle** (secili kontrolun yazisi, konumu, boyutu), **Butonlar**
+(panelde ne cikacagi), **Kelebekler**, **Sorular**. Kullanici arayuzu kullaniyorsa ona adimi ve sekmeyi tarif et; komutlari
 sen calistiriyorsan asagidaki akislari kullan. Ikisi ayni plani (`kumanda.json`) ve ayni ureticiyi kullanir.
 
 Arayuzde elle verilen konumlar `kumanda.json`'da `yerlesim` ({kontrol adi: {x, y, w, h}}), kalem disi yazilar

@@ -9,98 +9,110 @@
 <body>
 <div class="app">
 
-  <aside class="side">
+  <!-- ust serit: marka, adimlar, engine durumu -->
+  <header class="ust">
     <div class="brand">
       <div class="logo">V</div>
       <div>
         <div class="brand-name">viztools</div>
-        <div class="brand-sub">salt okunur · 127.0.0.1</div>
+        <div class="brand-sub">sahneyi yalnızca okur</div>
       </div>
     </div>
 
-    <section class="card">
-      <div class="card-title">
-        <span class="dot" id="engineDot"></span>
-        <span>Canlı engine</span>
-        <span class="hint" id="engineHint">kontrol ediliyor…</span>
-      </div>
-      <div class="row">
-        <select id="layer" class="select">
-          <option>MAIN_SCENE</option><option>FRONT_SCENE</option><option>BACK_SCENE</option>
-        </select>
-        <label class="check"><input type="checkbox" id="details" checked> text ve aktiflik</label>
-      </div>
-      <button class="btn primary wide" id="btnScan">Sahneyi tara</button>
-      <div class="progress" id="progress" hidden><div class="bar" id="bar"></div><span id="progText"></span></div>
-    </section>
+    <nav class="adimlar" aria-label="Adımlar">
+      <button class="adim active" data-sayfa="sahne" type="button">
+        <span class="adim-no">1</span>
+        <span class="adim-y"><b>Sahne</b><small id="adimSahne">Sahneyi seçin</small></span>
+      </button>
+      <span class="adim-ok" aria-hidden="true"></span>
+      <button class="adim" data-sayfa="den" type="button" disabled title="Önce bir sahne yükleyin">
+        <span class="adim-no">2</span>
+        <span class="adim-y"><b>Denetim</b><small>Sahne doğru kurulmuş mu?</small></span>
+        <span class="count" id="cntDen" hidden></span>
+      </button>
+      <span class="adim-ok" aria-hidden="true"></span>
+      <button class="adim" data-sayfa="uyg" type="button" disabled title="Önce bir sahne yükleyin">
+        <span class="adim-no">3</span>
+        <span class="adim-y"><b>Uygulama</b><small>Tasarla ve üret</small></span>
+      </button>
+    </nav>
 
-    <section class="card">
-      <div class="card-title"><span>📦</span><span>.via dosyası</span><span class="hint">engine kapalıyken</span></div>
-      <select id="viaFile" class="select wide"></select>
-      <input id="viaPath" class="input wide" placeholder="veya tam yol: C:\...\sahne.via">
-      <button class="btn primary wide" id="btnVia">Dosyayı aç</button>
-      <div id="recent" class="recent"></div>
-    </section>
-
-    <section class="card">
-      <div class="card-title"><span>🕘</span><span>Önceki taramalar</span><span class="hint">engine'siz açılır</span></div>
-      <div id="taramalar" class="recent"></div>
-    </section>
-
-    <section class="card actions" id="actions" hidden>
-      <div class="card-title"><span>⬇</span><span>Çıktılar</span></div>
-      <button class="btn wide" data-open="md">Şablon (.md)</button>
-      <button class="btn wide" data-open="cs">C# sabitleri (.cs)</button>
-      <button class="btn wide" data-open="json">JSON</button>
-      <button class="btn wide" id="btnVizScript">VizScript iskeletini kopyala</button>
-      <button class="btn wide" data-open="dir">Klasörü aç</button>
-    </section>
-
-    <details class="card adv">
-      <summary>Komut gönder (yalnızca GET)</summary>
-      <div class="row">
-        <input id="cmd" class="input mono wide" value="MAIN_SCENE*STAGE*DIRECTOR GET">
-        <button class="btn" id="btnSend">Gönder</button>
-      </div>
-      <pre id="cmdOut" class="out"></pre>
-    </details>
-  </aside>
+    <div class="ust-sag">
+      <span class="engine" title="Viz Engine bağlantısı (127.0.0.1)"><span class="dot" id="engineDot"></span><span id="engineHint">kontrol ediliyor…</span></span>
+      <button class="btn ghost" data-sayfa="agac" id="btnAgac" type="button" disabled title="Director ve container ağacı, komutlar, çıktılar">Sahne ağacı</button>
+    </div>
+  </header>
 
   <main class="main">
-    <header class="top">
-      <div>
-        <h1 id="sceneName">Sahne yüklü değil</h1>
-        <div class="meta" id="sceneMeta">Artist'te sahneyi açıp Stage/Tree dallarını açın ve kaydedin, sonra soldan "Sahneyi tara".</div>
+
+    <!-- 1) SAHNE -->
+    <section class="sayfa" id="sayfaSahne">
+      <div class="sayfa-bas">
+        <h1>Hangi sahnenin reji uygulamasını yapacağız?</h1>
+        <p class="muted">Üç yoldan biriyle sahneyi yükleyin. Sahne yalnızca okunur; hiçbir şey değiştirilmez.</p>
       </div>
-      <div class="chips" id="chips"></div>
-    </header>
 
-    <div class="warn" id="warn" hidden></div>
+      <section class="yuklu" id="yuklu" hidden>
+        <div class="yuklu-b">
+          <div class="muted small">Yüklü sahne</div>
+          <h2 id="sceneName">Sahne yüklü değil</h2>
+          <div class="meta" id="sceneMeta"></div>
+          <div class="chips" id="chips"></div>
+        </div>
+        <div class="yuklu-btn">
+          <button class="btn primary big" data-git="den" type="button">Devam: sahne denetimi</button>
+          <button class="btn" data-git="uyg" type="button">Doğrudan uygulamaya geç</button>
+        </div>
+      </section>
 
-    <div class="toolbar">
-      <div class="tabs">
-        <button class="tab active" data-tab="dir">Director'lar <span class="count" id="cntDir">0</span></button>
-        <button class="tab" data-tab="con">Container'lar <span class="count" id="cntCon">0</span></button>
-        <button class="tab" data-tab="den">Sahne denetimi <span class="count" id="cntDen"></span></button>
-        <button class="tab" data-tab="uyg">Reji uygulaması</button>
+      <div class="kaynaklar">
+        <section class="kaynak oncelikli">
+          <div class="kaynak-h">
+            <b>Artist'te açık sahne</b>
+            <span class="muted small" id="engineSahne">Engine kontrol ediliyor…</span>
+          </div>
+          <button class="btn primary big wide" id="btnScan">Sahneyi tara</button>
+          <div class="progress" id="progress" hidden><div class="bar" id="bar"></div><span id="progText"></span></div>
+          <div class="muted small">Taramadan önce Artist'te Stage panelindeki director dallarını açıp sahneyi kaydedin; kapalı dalların içi okunamaz.</div>
+          <details class="ince">
+            <summary>Seçenekler</summary>
+            <div class="row">
+              <select id="layer" class="select">
+                <option>MAIN_SCENE</option><option>FRONT_SCENE</option><option>BACK_SCENE</option>
+              </select>
+              <label class="check"><input type="checkbox" id="details" checked> yazı ve görünürlük bilgisini de oku</label>
+            </div>
+          </details>
+        </section>
+
+        <section class="kaynak">
+          <div class="kaynak-h">
+            <b>.via dosyası</b>
+            <span class="muted small">Engine kapalıyken, dışa aktarılmış arşivden okur</span>
+          </div>
+          <select id="viaFile" class="select wide"></select>
+          <input id="viaPath" class="input wide" placeholder="ya da tam yol: C:\...\sahne.via">
+          <button class="btn wide" id="btnVia">Dosyayı aç</button>
+          <div id="recent" class="recent"></div>
+        </section>
+
+        <section class="kaynak">
+          <div class="kaynak-h">
+            <b>Önceki taramalar</b>
+            <span class="muted small">Daha önce taranmış bir sahneyi yeniden açar</span>
+          </div>
+          <div id="taramalar" class="recent kaydir"></div>
+        </section>
       </div>
-      <input id="search" class="input search tree-only" placeholder="Ara…  (Ctrl+F)">
-      <button class="btn ghost tree-only" id="btnExpand" title="Tümünü aç">⤢</button>
-      <button class="btn ghost tree-only" id="btnCollapse" title="Tümünü kapat">⤡</button>
-    </div>
 
-    <div class="split" id="split">
-      <div class="tree" id="tree"><div class="empty">Önce bir sahne yükleyin.</div></div>
+      <div class="warn" id="warn" hidden></div>
+    </section>
 
-      <div class="detail" id="detail">
-        <div class="empty">Soldan bir director ya da container seçin.<br><span class="muted">Satıra tıkla: detay · çift tık: yolu kopyala</span></div>
-      </div>
-    </div>
-
+    <!-- 2) DENETIM -->
     <div class="den" id="den" hidden><div class="empty">Önce bir sahne yükleyin.</div></div>
 
+    <!-- 3) UYGULAMA -->
     <div class="uyg rj" id="uyg" hidden>
-      <!-- 1) uretim seridi -->
       <div class="rj-ust">
         <div class="seg rj-mod">
           <button class="seg-b active" data-mod="yeni">Yeni uygulama</button>
@@ -108,16 +120,21 @@
         </div>
         <div class="mod-yeni rj-alan">
           <label class="fl">Uygulama adı<input id="uAd" class="input" placeholder="NTR Yeni Program"></label>
-          <label class="fl rj-genis">Klasör<input id="uHedef" class="input mono"></label>
         </div>
         <div class="mod-guncelle rj-alan" hidden>
-          <label class="fl rj-genis">Uygulama<select id="uMevcut" class="select"></select></label>
-          <label class="fl rj-genis">ya da klasör yolu (Enter)<input id="uMevcutYol" class="input mono" placeholder="C:\\...\\NTR_Program"></label>
+          <label class="fl">Güncellenecek uygulama<select id="uMevcut" class="select"></select></label>
         </div>
-        <label class="fl rj-genis">KJ sahnesinin Graphic Hub yolu<input id="uSahne" class="input mono" placeholder="/SHOW_TV_2025/REJI/PROGRAM/KJ/KJ_SAHNESI"></label>
+        <button class="btn rj-ayr-b" id="btnAyrinti" type="button" title="Uygulamanın yazılacağı klasör ve KJ sahnesinin Graphic Hub yolu">Klasör ve sahne yolu</button>
         <button class="btn primary big rj-uret" id="btnUret">Uygulamayı üret ve derle</button>
       </div>
-      <div class="muted small rj-bilgi"><span id="uSahneIpucu"></span> <span id="uMevcutBilgi"></span> <span>Sahneye hiçbir şey yazılmaz; uygulama çalıştırılmaz, yalnızca derlenir.</span></div>
+
+      <div class="rj-ayrinti" id="rjAyrinti" hidden>
+        <label class="fl mod-yeni">Klasör <span class="muted">(uygulama buraya yazılır; addan kendiliğinden gelir)</span><input id="uHedef" class="input mono"></label>
+        <label class="fl mod-guncelle" hidden>Listede yoksa uygulamanın klasör yolu <span class="muted">(yazıp Enter)</span><input id="uMevcutYol" class="input mono" placeholder="C:\\...\\NTR_Program"></label>
+        <label class="fl">KJ sahnesinin Graphic Hub yolu<input id="uSahne" class="input mono" placeholder="/SHOW_TV_2025/REJI/PROGRAM/KJ/KJ_SAHNESI"></label>
+        <div class="muted small rj-bilgi"><span id="uSahneIpucu"></span> <span id="uMevcutBilgi"></span></div>
+      </div>
+
       <div class="sonuc" id="uSonuc" hidden>
         <pre class="out log" id="uLog"></pre>
         <div class="row" id="uSonucBtn" hidden>
@@ -126,7 +143,6 @@
         </div>
       </div>
 
-      <!-- 2) tasarimci: solda tuval, sagda duzenleme paneli -->
       <div class="rj-govde">
         <div class="rj-tuval">
           <div class="tas-arac" id="tasArac">
@@ -134,6 +150,7 @@
               <button class="seg-b active" id="gorKj" type="button">KJ paneli</button>
               <button class="seg-b" id="gorKelebek" type="button">Kelebek penceresi</button>
             </div>
+            <span class="tas-bos"></span>
             <button class="btn" id="tGeri" type="button" title="Geri al (Ctrl+Z)">↶ Geri al</button>
             <button class="btn" id="tIleri" type="button" title="Yinele (Ctrl+Y)">↷ Yinele</button>
             <span class="tas-ayrac"></span>
@@ -141,20 +158,20 @@
             <button class="btn" id="tTam" type="button" title="Tasarımcıyı büyüt (Esc: kapat)">Tam ekran</button>
           </div>
           <div id="uOnizleme" class="onizleme"><div class="muted small" style="padding:10px">Sahne yüklenince burada görünür.</div></div>
-          <div class="muted small" id="tasIpucu">Bir kontrole tıklayın; sağdaki <strong>Düzenle</strong> bölümünden yazısını, yerini ve boyutunu değiştirin. Sürükleyerek de taşıyabilir, mavi köşeden boyutlandırabilir, çift tıklayıp yazısını değiştirebilirsiniz.</div>
+          <div class="muted small" id="tasIpucu">Bu, üretilecek uygulamanın panelidir. Bir butona tıklayıp sağdan düzenleyin; sürükleyerek taşıyın, çift tıklayıp yazısını değiştirin. Uygulama çalıştırılmaz, yalnızca üretilip derlenir.</div>
         </div>
 
         <div class="rj-yan">
           <div class="seg rj-sekme">
             <button class="seg-b active" data-yan="ozellik" type="button">Düzenle</button>
-            <button class="seg-b" data-yan="kalem" type="button">Kalemler <span id="dKalemOzet"></span></button>
+            <button class="seg-b" data-yan="kalem" type="button">Butonlar <span id="dKalemOzet"></span></button>
             <button class="seg-b" data-yan="kelebek" type="button">Kelebekler <span id="dKelebekOzet"></span></button>
             <button class="seg-b" data-yan="not" type="button">Sorular <span id="dSoruOzet"></span></button>
           </div>
           <div class="rj-panel" id="yanOzellik"></div>
           <div class="rj-panel" id="yanKalem" hidden>
-            <div class="muted small">Panelde hangi butonların çıkacağını buradan seçin. İşareti kaldırılan kalem panelden çıkar; yeniden işaretleyince geri gelir.</div>
-            <div id="uPlan"><div class="empty">Önce soldan bir sahne yükleyin.</div></div>
+            <div class="muted small">Panelde hangi butonların çıkacağını buradan seçin. İşareti kaldırılan buton panelden çıkar; yeniden işaretleyince geri gelir.</div>
+            <div id="uPlan"><div class="empty">Önce bir sahne yükleyin.</div></div>
           </div>
           <div class="rj-panel" id="yanKelebek" hidden>
             <label class="fl">Kelebek klasörü <span class="muted">(Graphic Hub yolu)</span><input id="uKelebek" class="input mono" placeholder="/SHOW_TV_2025/REJI/PROGRAM/KELEBEK"></label>
@@ -168,6 +185,45 @@
         </div>
       </div>
     </div>
+
+    <!-- Sahne agaci (gelismis) -->
+    <section class="sayfa agac" id="sayfaAgac" hidden>
+      <div class="toolbar">
+        <div class="tabs">
+          <button class="tab active" data-tab="dir">Director'lar <span class="count" id="cntDir">0</span></button>
+          <button class="tab" data-tab="con">Container'lar <span class="count" id="cntCon">0</span></button>
+        </div>
+        <input id="search" class="input search" placeholder="Ara…  (Ctrl+F)">
+        <button class="btn ghost" id="btnExpand" title="Tümünü aç">⤢</button>
+        <button class="btn ghost" id="btnCollapse" title="Tümünü kapat">⤡</button>
+      </div>
+
+      <div class="split" id="split">
+        <div class="tree" id="tree"><div class="empty">Önce bir sahne yükleyin.</div></div>
+        <div class="detail" id="detail">
+          <div class="empty">Soldan bir director ya da container seçin.<br><span class="muted">Satıra tıkla: detay · çift tık: yolu kopyala</span></div>
+        </div>
+      </div>
+
+      <div class="agac-alt">
+        <div class="actions" id="actions" hidden>
+          <span class="muted small">Çıktılar:</span>
+          <button class="btn" data-open="md">Şablon (.md)</button>
+          <button class="btn" data-open="cs">C# sabitleri (.cs)</button>
+          <button class="btn" data-open="json">JSON</button>
+          <button class="btn" id="btnVizScript">VizScript iskeletini kopyala</button>
+          <button class="btn" data-open="dir">Klasörü aç</button>
+        </div>
+        <details class="adv">
+          <summary>Engine'e komut gönder (yalnızca GET)</summary>
+          <div class="row">
+            <input id="cmd" class="input mono wide" value="MAIN_SCENE*STAGE*DIRECTOR GET">
+            <button class="btn" id="btnSend">Gönder</button>
+          </div>
+          <pre id="cmdOut" class="out"></pre>
+        </details>
+      </div>
+    </section>
   </main>
 </div>
 

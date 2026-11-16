@@ -11,8 +11,9 @@ const GRUP_ADI = { bant: "bant", kulakcik: "kulakçık", ozel: "özel buton", og
 
 // ---------------------------------------------------------------- yukleme
 async function uygYukle() {
-  if (!MODEL) { $("#uPlan").innerHTML = '<div class="empty">Önce soldan bir sahne yükleyin.</div>'; return; }
+  if (!MODEL) { $("#uPlan").innerHTML = '<div class="empty">Önce bir sahne yükleyin.</div>'; return; }
   if (UYG.sahneDamga === MODEL.scene.scanned_at && UYG.liste) { uygCiz(); return; }
+  $("#uOnizleme").innerHTML = '<div class="yukleniyor">Sahne çözümleniyor, panel hazırlanıyor…</div>';
   try {
     const r = await api("/api/uygulama/analiz");
     UYG.sahneDamga = MODEL.scene.scanned_at;
@@ -34,6 +35,7 @@ async function uygYukle() {
     if (eslesen) sel.value = eslesen.hedef;
     await modDegistir(UYG.mod);
     if (UYG.mod === "yeni" && UYG.kararlar.some(k => !k.yanitlandi)) yanSec("not");   // arac tahmin yuruttu: once sor
+    if (!UYG.yolEngineden && !$("#uSahne").value.trim()) ayrintiAc(true);   // sahne yolu engine'den okunamadi: elle yazilmali
   } catch (e) { toast(e.message, true); }
 }
 
@@ -87,12 +89,13 @@ async function yanitVer(id, deger) {
 
 async function modDegistir(mod) {
   UYG.mod = mod; gecmisSifirla();
-  document.querySelectorAll(".seg-b").forEach(b => b.classList.toggle("active", b.dataset.mod === mod));
-  document.querySelector(".mod-yeni").hidden = mod !== "yeni";
-  document.querySelector(".mod-guncelle").hidden = mod !== "guncelle";
+  document.querySelectorAll(".rj-mod .seg-b").forEach(b => b.classList.toggle("active", b.dataset.mod === mod));
+  document.querySelectorAll(".mod-yeni").forEach(x => (x.hidden = mod !== "yeni"));
+  document.querySelectorAll(".mod-guncelle").forEach(x => (x.hidden = mod !== "guncelle"));
   $("#btnUret").textContent = mod === "yeni" ? "Uygulamayı üret ve derle" : "Uygulamayı güncelle ve derle";
   if (mod === "yeni") { UYG.liste = UYG.analizListe; UYG.meta = null; UYG.kelebekSecili = null; UYG.yerlesim = {}; UYG.yazilar = {}; uygCiz(); return; }
   await mevcutKontrol();
+  if (!$("#yanNot").hidden) yanSec("ozellik");   // guncellemede soru sorulmaz: bos sekmede kalma
 }
 
 async function mevcutKontrol() {
@@ -174,7 +177,7 @@ function uygCiz() {
   $("#notBos").hidden = !!notVar;
   $("#dKalemOzet").textContent = UYG.liste ? UYG.liste.kalemler.filter(x => x.secili).length + "/" + UYG.liste.kalemler.length : "";
   const box = $("#uPlan"); box.innerHTML = "";
-  if (!UYG.liste) { box.appendChild(el("div", "empty", UYG.mod === "yeni" ? "Önce soldan bir sahne yükleyin." : "Güncellenecek uygulamayı seçin.")); return; }
+  if (!UYG.liste) { box.appendChild(el("div", "empty", UYG.mod === "yeni" ? "Önce bir sahne yükleyin." : "Güncellenecek uygulamayı seçin.")); return; }
   GRUPLAR.forEach(g => {
     const kal = UYG.liste.kalemler.filter(x => x.grup === g.k);
     const grp = el("div", "grp");
@@ -621,7 +624,7 @@ function ozellikCiz() {
   if (kutu.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;   // yazarken bozma
   kutu.innerHTML = "";
   const yardim = (baslik, satirlar) => { const d = el("div", "oz-yardim"); d.appendChild(el("b", null, baslik)); const u = el("ul"); satirlar.forEach(t => u.appendChild(el("li", null, t))); d.appendChild(u); kutu.appendChild(d); };
-  if (!UYG.liste) { kutu.appendChild(el("div", "muted small", "Önce soldan bir sahne yükleyin.")); return; }
+  if (!UYG.liste) { kutu.appendChild(el("div", "muted small", "Önce bir sahne yükleyin.")); return; }
   if (UYG.gorunum === "kelebek") {
     yardim("Kelebek penceresi", ["Bu görünüm yalnızca gösterir; düzenlenmez.", "Kelebek eklemek ya da çıkarmak için yukarıdaki Kelebekler sekmesini kullanın.", "Listeden bir kelebeğe tıklayınca pencere sayısı ona göre değişir."]);
     return;
@@ -630,7 +633,7 @@ function ozellikCiz() {
   sec.sort((a, b) => (b.ad === UYG.birincil) - (a.ad === UYG.birincil));   // tiklanan kontrol basta
   if (!sec.length) {
     yardim("Nasıl düzenlenir", ["Soldaki panelde bir butona tıklayın; yazısı, yeri ve boyutu burada açılır.", "Sürükleyerek taşıyın. VER butonu AL'ı ve kutusuyla birlikte gelir.",
-      "Birden çok kontrol seçmek için Ctrl basılıyken tıklayın; hizalama düğmeleri burada çıkar.", "Bir butonu panelden çıkarmak için seçip \"Panelden kaldır\"a basın. Geri eklemek için Kalemler sekmesi.",
+      "Birden çok kontrol seçmek için Ctrl basılıyken tıklayın; hizalama düğmeleri burada çıkar.", "Bir butonu panelden çıkarmak için seçip \"Panelden kaldır\"a basın. Geri eklemek için Butonlar sekmesi.",
       "Yanlış bir şey yaparsanız Geri al (Ctrl+Z)."]);
     return;
   }
@@ -694,7 +697,7 @@ function ozellikCiz() {
   const kaldirilacak = sec.map(tasKalem).filter(x => x && !(x.grup === "bant" && x.veri.anahtar === ""));
   if (kaldirilacak.length) {
     const sil = el("button", "btn sil", "Panelden kaldır"); sil.type = "button";
-    sil.onclick = () => { kaldirilacak.forEach(x => (x.secili = false)); UYG.secim = new Set(); uygCiz(); toast("Kaldırıldı. Geri eklemek için Kalemler sekmesi ya da Geri al."); };
+    sil.onclick = () => { kaldirilacak.forEach(x => (x.secili = false)); UYG.secim = new Set(); uygCiz(); toast("Kaldırıldı. Geri eklemek için Butonlar sekmesi ya da Geri al."); };
     dugmeler.appendChild(sil);
   }
   kutu.appendChild(dugmeler);
@@ -786,7 +789,17 @@ async function uret() {
     await api("/api/uygulama/uret", { plan, hedef, guncelle });
     $("#btnUret").disabled = true; $("#uSonuc").hidden = false; $("#uSonucBtn").hidden = true; $("#uLog").textContent = "";
     clearInterval(UYG.izle); UYG.izle = setInterval(durumIzle, 700);
-  } catch (e) { toast(e.message, true); }
+  } catch (e) {
+    toast(e.message, true);
+    if (/Graphic Hub|Klasör/.test(e.message)) { ayrintiAc(true); ($("#uSahne").value.trim().startsWith("/") ? $("#uHedef") : $("#uSahne")).focus(); }
+    else if (/adını/.test(e.message)) $("#uAd").focus();
+  }
+}
+
+/** Klasor ve sahne yolu: cogu zaman kendiliginden dolar, bu yuzden kapali durur. */
+function ayrintiAc(ac) {
+  $("#rjAyrinti").hidden = !ac;
+  $("#btnAyrinti").classList.toggle("acik", ac);
 }
 
 async function durumIzle() {
@@ -812,7 +825,7 @@ function mevcutSec(hedef) {
 }
 
 // ---------------------------------------------------------------- olaylar
-document.querySelectorAll(".seg-b").forEach(b => b.onclick = () => modDegistir(b.dataset.mod));
+document.querySelectorAll(".rj-mod .seg-b").forEach(b => b.onclick = () => modDegistir(b.dataset.mod));
 $("#uMevcut").onchange = mevcutKontrol;
 $("#uMevcutYol").onkeydown = (e) => { const v = $("#uMevcutYol").value.trim(); if (e.key === "Enter" && v) { mevcutSec(v); mevcutKontrol(); } };
 let adT;
@@ -822,6 +835,7 @@ $("#uAd").oninput = () => {
 };
 $("#uHedef").oninput = () => (UYG.hedefElle = !!$("#uHedef").value.trim());
 $("#btnUret").onclick = uret;
+$("#btnAyrinti").onclick = () => ayrintiAc($("#rjAyrinti").hidden);
 $("#uSahne").onblur = sahneYoluDuzelt;
 $("#uKelebek").addEventListener("input", () => kelebekCiz());
 $("#tGeri").onclick = geriAl;

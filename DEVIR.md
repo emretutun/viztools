@@ -20,18 +20,18 @@ Sahne degisince ayni uygulamayi gunceller; rejinin kararlari ve elle yapilan ekl
 
 1. Viz Artist'te sahneyi acin. Stage ve Scene Tree'de tum dallari acin (Expand All), kaydedin.
 2. `viztools.bat`'a cift tiklayin. Tarayicida viztools acilir.
-3. Soldan **Sahneyi tara** (engine acikken), ya da `.via` dosyasi / onceki tarama secin.
-4. **Reji uygulamasi** sekmesine gecin. Ustte uretim seridi, ortada tasarim tuvali, sagda duzenleme paneli vardir.
+3. **1 Sahne** adiminda **Sahneyi tara** (engine acikken), ya da `.via` dosyasi / onceki tarama secin.
+4. Ustteki adimlardan **3 Uygulama**'ya gecin (**2 Denetim** sahnenin dogru kurulup kurulmadigini gosterir). Ustte uretim seridi, ortada tasarim tuvali, sagda duzenleme paneli vardir.
    - Yeni: seride uygulama adini yazin. Sahnenin Graphic Hub yolu engine'den kendiliginden okunur
      (yalnizca .via dosyasiyla calisirken elle yazilir).
    - Tuval, uretilecek uygulamanin panelini gosterir. Bir kontrole tiklayin; sagdaki **Duzenle** sekmesinden yazisini,
      yerini ve boyutunu degistirin, ya da surukleyin / mavi koseden boyutlandirin / cift tiklayip yazisini degistirin.
-   - **Kalemler** sekmesinde panelde ne cikacagini secin: bantlar, kulakciklar, ozel butonlar, ogeler. Bir kalemi
+   - **Butonlar** sekmesinde panelde ne cikacagini secin: bantlar, kulakciklar, ozel butonlar, ogeler. Bir kalemi
      kulakcik / oge (ya da bant / ozel buton) olarak degistirebilirsiniz.
    - Yanlis bir sey yaparsaniz **Geri al** (Ctrl+Z). **Otomatik diz** elle verdiginiz butun konum ve yazilari siler.
    - **Uygulamayi uret ve derle**. Bitince "Visual Studio'da ac".
 5. Sahne degisince: sahneyi yeniden tarayin, **Mevcut uygulamayi guncelle**'yi secin.
-   Planin kalemleri, elle yerlesim ve yazilar tuvale gelir; sahnede yeni cikanlar Kalemler sekmesinde "sahnede yeni",
+   Planin kalemleri, elle yerlesim ve yazilar tuvale gelir; sahnede yeni cikanlar Butonlar sekmesinde "sahnede yeni",
    kalkanlar "sahnede yok" diye isaretlenir. Istediklerinizi secip **Uygulamayi guncelle ve derle**.
    Elle eklenen kod ve butonlar korunur.
 
@@ -70,7 +70,7 @@ python vizuret.py --plan <uygulama>\kumanda.json --hedef <uygulama> --guncelle -
 
 | Yol | Ne |
 |---|---|
-| `viztools.bat` / `vizscan_web.py` | Arayuz: tarama + Reji uygulamasi sekmesi (uret / guncelle) |
+| `viztools.bat` / `vizscan_web.py` | Arayuz: uc adim (Sahne, Denetim, Uygulama) + Sahne agaci |
 | `vizapp.py` | Ayni isin tek komutlu hali |
 | `vizuret.py` | Plandan (kumanda.json) uretim / guncelleme |
 | `vizscan.py` | Sahne tarama (komut satiri) |
@@ -92,7 +92,7 @@ python vizuret.py --plan <uygulama>\kumanda.json --hedef <uygulama> --guncelle -
 
 Kelebekler KJ sahnesinden ayri sahnelerdir ve uygulamada KELEBEK penceresinden, ikinci motorla (GRAFIK-1) verilir.
 viztools Graphic Hub klasorunun icini okuyamaz ("Kelebek klasoru" kutusu yalnizca sahne yolunu kurar); kelebekler
-**Reji uygulamasi** sekmesinde, sag paneldeki **Kelebekler** sekmesinden uc yoldan biriyle tanitilir:
+**Uygulama** adiminda, sag paneldeki **Kelebekler** sekmesinden uc yoldan biriyle tanitilir:
 
 1. **Arsivden topluca (10+ sahne icin):** Artist'te kelebek klasorunu tek bir `.via` olarak disa aktarin; Masaustu'ne,
    Indirilenler'e ya da `samples` klasorune koyun. Klasorun Graphic Hub yolunu kutuya yazin, arsivi secip
@@ -124,8 +124,8 @@ kullan: tahmin ayni kalir, reji duzeltebilir, yanit saklanir.
 ## Sahne denetimi ve sahne kurallari (tasarimci icin)
 
 `SAHNE_KURALLARI.md`: sahnenin, arac tahmin yurutmeden taniyacagi sekilde nasil adlandirilacagi. Tasarimciya verilir.
-`vizengine\denetim.py` (`denetle`, `rapor_md`): taramayi ve analizi bu kurallara gore denetler; arayuzde "Sahne
-denetimi" sekmesi, komut satirinda `python denetle.py TARAMA.json` (ya da `--via`). Sonuc: hazir / tahminli / eksik.
+`vizengine\denetim.py` (`denetle`, `rapor_md`): taramayi ve analizi bu kurallara gore denetler; arayuzde "Denetim" adimi,
+komut satirinda `python denetle.py TARAMA.json` (ya da `--via`). Sonuc: hazir / tahminli / eksik.
 
 Uyari sayilanlar: tekil olmayan yazi alani, ikiden fazla yazi alani, cikisi olmayan giris, adina gore yazili ama
 yazi alani bulunamayan grafik, resmi bulunamayan fotolu grafik, ve analizin `guven="dusuk"` isaretledigi kararlar.

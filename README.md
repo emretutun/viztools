@@ -40,8 +40,8 @@ Ek paket kurmak gerekmez.
 1. Viz Artist'te sahneyi açın. Stage ve Scene Tree'de **tüm dalları açın** (Expand All) ve
    sahneyi **kaydedin**. Kapalı dallar okunamaz.
 2. **`viztools.bat`** dosyasına çift tıklayın. Tarayıcıda viztools açılır.
-3. Soldan **Sahneyi tara** düğmesine basın. (Engine kapalıysa bir `.via` dosyası da açılabilir.)
-4. **Reji uygulaması** sekmesine geçin:
+3. **1 Sahne** adımında **Sahneyi tara** düğmesine basın. (Engine kapalıysa bir `.via` dosyası da açılabilir.)
+4. İsterseniz **2 Denetim** adımında sahnenin doğru kurulup kurulmadığına bakın, sonra **3 Uygulama** adımına geçin:
    - Üstteki şeride uygulama adını yazın. Sahnenin Graphic Hub yolu engine'den kendiliğinden okunur
      (yalnızca `.via` dosyasıyla çalışırken elle yazılır).
    - Ortadaki tuvalde uygulamanın paneli, üretilmeden önce görünür ve düzenlenir (aşağıda "Tasarımcı").
@@ -50,15 +50,15 @@ Ek paket kurmak gerekmez.
 
 ### Tasarımcı (uygulama üretilmeden önce)
 
-**Reji uygulaması** sekmesinin ortasındaki tuval, üretilecek uygulamanın panelini birebir gösterir
+**Uygulama** adımının ortasındaki tuval, üretilecek uygulamanın panelini birebir gösterir
 (üreticinin Designer'a yazacağı yerleşimin aynı hesabı). Sağdaki panelde dört sekme vardır:
 
 | Sekme | Ne yapılır |
 |---|---|
 | Düzenle | Tuvalde tıklanan kontrolün yazısı, konumu (X, Y), genişliği, yüksekliği; "Panelden kaldır", "Otomatik yerine döndür". Birden çok kontrol seçiliyken (Ctrl + tık) hizalama düğmeleri |
-| Kalemler | Panelde hangi butonların çıkacağı; bir kalemin türünü (bant / kulakçık / özel buton / öğe) değiştirme, ana bandı seçme |
+| Butonlar | Panelde hangi butonların çıkacağı; bir kalemin türünü (bant / kulakçık / özel buton / öğe) değiştirme, ana bandı seçme |
 | Kelebekler | Kelebek klasörü, arşivden toplu alma, adıyla ekleme, eklenecek kelebeklerin seçimi |
-| Notlar | Analizin emin olamadığı noktalar ve sahneye uygulanan öğrenilmiş ayarlar |
+| Sorular | Aracın tahmin yürüttüğü noktalar (seçenekli sorular) ve sahneye uygulanan öğrenilmiş ayarlar |
 
 Tuvalde: sürükleyerek taşıma (VER butonu AL'ı ve kutusuyla birlikte gelir; Alt: yalnızca o kontrol),
 mavi köşeden boyutlandırma, çift tıkla yazı değiştirme, Del ile kaldırma, ok tuşlarıyla 4 piksel
@@ -86,7 +86,7 @@ Komut satırında aynı iş: `python vizapp.py ... --yanit ana_bant=KJ_TEK oge:C
 
 ### Sahne denetimi (tasarımcı için)
 
-Sahne tarandıktan sonra **Sahne denetimi** sekmesi, sahnenin aracın tanıyacağı şekilde kurulup kurulmadığını gösterir:
+Sahne tarandıktan sonra **2 Denetim** adımı, sahnenin aracın tanıyacağı şekilde kurulup kurulmadığını gösterir:
 aracın tanıdıkları (bantlar, kulakçıklar, yazılı ve yazısız grafikler) ve düzeltilmesi gerekenler (hata, uyarı, bilgi;
 her birinin yanında çözümü). Sonuç "Hazır", "Çalışır, ama tahmin var" ya da "Eksik" olur.
 
@@ -98,16 +98,16 @@ taramanın yanına `<AD>.denetim.md` olarak yazılır.
 
 ### Sahne değişince
 
-Sahneyi yeniden tarayın, **Reji uygulaması** sekmesinde **Mevcut uygulamayı güncelle**'yi seçin.
+Sahneyi yeniden tarayın, **Uygulama** adımında **Mevcut uygulamayı güncelle**'yi seçin.
 Uygulamanın kayıtlı planı, elle yerleşimi ve yazıları tuvale gelir. Sahnede yeni çıkanlar
-**Kalemler** sekmesinde "sahnede yeni", kalkanlar "sahnede yok" diye işaretlenir.
+**Butonlar** sekmesinde "sahnede yeni", kalkanlar "sahnede yok" diye işaretlenir.
 İstediklerinizi seçip **Uygulamayı güncelle ve derle** düğmesine basın.
 
 ### Kelebek eklemek
 
 Kelebekler KJ sahnesinden ayrı sahnelerdir; uygulamada **KELEBEK** penceresinden, ikinci motorla
 (GRAFİK-1) verilir. viztools Graphic Hub klasörünün içini okuyamaz; kelebekler şu üç yoldan
-biriyle tanıtılır (**Reji uygulaması** sekmesi, sağ panelde **Kelebekler**):
+biriyle tanıtılır (**Uygulama** adımı, sağ panelde **Kelebekler**):
 
 1. **Arşivden topluca:** Artist'te kelebek klasörünü tek bir `.via` olarak dışa aktarın
    (Masaüstü, İndirilenler ya da `samples` klasörüne koyun). Klasörün Graphic Hub yolunu
@@ -224,7 +224,7 @@ Claude Code'a MCP sunucusu olarak bağlanınca Claude bu sorguları doğrudan ya
 
 ## Sahneden reji uygulaması
 
-En kolayı: `viztools.bat` → sahneyi tara → **Reji uygulaması** sekmesi → seç, düzelt, **Üret ve derle**.
+En kolayı: `viztools.bat` → **1 Sahne**: sahneyi tara → **2 Denetim** → **3 Uygulama**: seç, düzelt, **Üret ve derle**.
 Sahne değişince aynı sekmede **Mevcut uygulamayı güncelle**. Komut satırından aynı iş:
 
 ```

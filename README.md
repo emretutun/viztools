@@ -69,6 +69,36 @@ Elle verilen konumlar ve yazılar plana (`kumanda.json`: `yerlesim`, `yazilar`) 
 uygulamayı bu değerlerle yazar ve uygulama güncellenirken geri yüklenir. Yalnızca sağdaki KUMANDA
 paneli düzenlenir; KJ listesi, bölümler ve üst çubuk sabittir. Kelebek penceresi yalnızca gösterilir.
 
+### Program klasöründen tam uygulama (.via arşivi)
+
+Bir programın bütün reji sahnelerinden tek uygulama çıkarmak için:
+
+1. Artist'te programın klasörünü (örneğin `/HT_SPOR_2025`) `.via` olarak dışa aktarın.
+2. **1 Sahne** adımında arşivin yolunu yazıp **Program klasörünü aç**'a basın. Araç `REJI` klasörünü bulur ve alt
+   klasörleri (KJ, KELEBEKLER, GRAFIKLER, CANLI_MAC_YAYIN, DRIFT ...) içlerindeki sahnelerle listeler.
+3. Her klasörden kullanılacak sahneleri işaretleyin, **Seçilen sahneleri oku**'ya basın. Araç her sahneyi türüne ayırır:
+   - **KJ sahnesi**: alt bandı olan ve adında KJ geçen sahne (`HT_SPOR_KJ_v5`); uygulamanın ana panelidir. Birden fazla
+     sürüm varsa birini seçersiniz, seçilmeyenler uygulamaya girmez. KJ klasöründeki diğer sahneler (canlı skor, flot,
+     seçim bandı ...) grafik sayılır ve GRAFİK penceresinde KJ sekmesinde çıkar.
+   - **Kelebekler**: GRAFİK penceresinin KELEBEK sekmesi.
+   - **Diğer sahneler**: GRAFİK penceresinde, klasörünün adını taşıyan sekme (GRAFIKLER, CANLI MAC YAYIN ...).
+4. **Bu sahnelerle devam et** → Denetim → Uygulama → **Üret ve derle**.
+
+Üretilen uygulamada **GRAFİK** butonu sekmeli bir pencere açar. Grafik sekmelerinde soldan sahne ve grafik seçilir
+(PUAN DURUMU, MAÇ FİKSTÜR, İLK 11 ...), ortadaki tabloda yazı alanları doldurulur, **VER / AL / YAZILARI GÜNCELLE**
+ile ikinci motora (GRAFİK-1) gönderilir. Girilen yazılar `grafik_data.json` dosyasında saklanır.
+
+GRAFİK penceresinin görünümü canlı reji uygulamalarındaki Grafik penceresinden alınmıştır: yeşil başlık şeritli
+kartlar, çizgisiz zebra listeler, VER yeşil (yayındayken kırmızı), AL gümüş, SIFIRLA sarı, pencere odaktayken kırmızı
+çerçeve. Arşivde sahnenin kayıtlı önizleme resmi varsa sayfada **ÖNİZLEME** olarak gösterilir (kelebeklerde de).
+viztools'ta **Uygulama** adımında tuvalin üstündeki **GRAFİK penceresi** görünümü bu pencereyi sekmeleriyle gösterir.
+
+Engine'e hiçbir şey gönderilmez; her şey arşivden okunur. Arşivden yazı alanları, görünürlük ve hangi animasyonun
+hangi container'ı oynattığı da çıkar; KJ sahnesi arşivden canlı taramayla aynı sonucu verir.
+
+Sınırlar: grafik sekmeleri geneldir (yazı alanı + VER / AL); puan durumunu veritabanından dolduran, resim / logo
+seçtiren ya da sayaç çalıştıran özel ekranlar yoktur. Bir grafikte en çok 60 yazı alanı gösterilir.
+
 ### Üst üste binen grafikler
 
 Ekranda aynı yere gelen iki grafik varsa (örneğin logo ile CANLI etiketi, ya da bir grafik ile alt bant) bunu araca

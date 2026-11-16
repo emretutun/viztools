@@ -29,6 +29,8 @@ namespace __NS__
         private readonly List<(Label No, ComboBox Isim, TextBox Titr, Button Temizle)> satirlar = new();
         private readonly Button btnVer = new(), btnAl = new(), btnGuncelle = new(), btnIsim = new(), btnIsimTitr = new(), btnTemizle = new();
 
+        private readonly PictureBox onizleme = new() { SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Black, BorderStyle = BorderStyle.FixedSingle };
+
         private KelebekTipi? yayinda;
         private int isimDurum;                 // 0 = isim yok, 1 = isim, 2 = isim + unvan
         private bool mesgul;
@@ -49,21 +51,43 @@ namespace __NS__
             ClientSize = new Size(1010, Math.Max(430, 96 + adet * 46 + 150));
             MinimumSize = Size;
 
-            var baslik = new Label { Text = "KELEBEKLER", Location = new Point(12, 10), Size = new Size(260, 22), Font = new Font("Segoe UI", 10F, FontStyle.Bold) };
-            lst.Location = new Point(12, 36);
-            lst.Size = new Size(260, ClientSize.Height - 48);
+            var baslik = Serit("KELEBEKLER", 12, 10, 260);
+            bool resimVar = KelebekTipleri.Tumu.Any(k => k.Resim != null);
+            lst.Location = new Point(12, 34);
+            lst.Size = new Size(260, ClientSize.Height - 46);
+            if (resimVar)   // secili kelebegin onizleme resmi (arsivdeki sahne goruntusu): sagdaki bos alanda
+            {
+                var basOnizleme = Serit("ÖNİZLEME", 1020, 10, 440);
+                onizleme.Location = new Point(1020, 34);
+                onizleme.Size = new Size(440, 248);
+                Controls.Add(basOnizleme);
+                Controls.Add(onizleme);
+            }
             lst.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left;
-            lst.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
+            lst.Font = new Font("Microsoft Sans Serif", 12F, FontStyle.Bold);
             lst.IntegralHeight = false;
+            lst.DrawMode = DrawMode.OwnerDrawFixed;   // zebra liste; yayindaki kelebek kirmizi
+            lst.ItemHeight = 34;
+            lst.DrawItem += (s, e) =>
+            {
+                if (e.Index < 0) return;
+                bool secili = (e.State & DrawItemState.Selected) != 0, yayin = lst.Items[e.Index] == yayinda;
+                Color zemin = yayin ? (secili ? Color.DarkRed : Color.Red) : secili ? SystemColors.Highlight : e.Index % 2 == 0 ? Color.AliceBlue : Color.LightYellow;
+                using (var f = new SolidBrush(zemin)) e.Graphics.FillRectangle(f, e.Bounds);
+                TextRenderer.DrawText(e.Graphics, lst.Items[e.Index].ToString(), lst.Font, Rectangle.Inflate(e.Bounds, -4, 0),
+                    yayin || secili ? Color.White : Color.Black, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            };
             foreach (var k in KelebekTipleri.Tumu) lst.Items.Add(k);
             lst.SelectedIndexChanged += (s, e) => SecimDegisti();
 
             lblYayin.Location = new Point(288, 10);
-            lblYayin.Size = new Size(700, 24);
-            lblYayin.Font = new Font("Segoe UI", 11F, FontStyle.Bold);
-            lblYayin.ForeColor = Color.DarkRed;
-            lblBilgi.Location = new Point(288, 36);
-            lblBilgi.Size = new Size(700, 20);
+            lblYayin.Size = new Size(702, 26);
+            lblYayin.Font = new Font("Microsoft Sans Serif", 13F, FontStyle.Bold);
+            lblYayin.ForeColor = Color.FromArgb(192, 0, 0);
+            lblYayin.BackColor = Color.Yellow;
+            lblYayin.TextAlign = ContentAlignment.MiddleLeft;
+            lblBilgi.Location = new Point(288, 40);
+            lblBilgi.Size = new Size(702, 18);
             lblBilgi.ForeColor = Color.DimGray;
 
             Controls.AddRange(new Control[] { baslik, lst, lblYayin, lblBilgi });
@@ -72,9 +96,9 @@ namespace __NS__
             {
                 int y = 66 + i * 46;
                 var no = new Label { Text = (i + 1) + ".", Location = new Point(288, y + 6), Size = new Size(28, 24), Font = new Font("Segoe UI", 12F, FontStyle.Bold) };
-                var isim = new ComboBox { Location = new Point(320, y), Size = new Size(270, 28), DropDownStyle = ComboBoxStyle.DropDown, Font = new Font("Segoe UI", 11F) };
-                var titr = new TextBox { Location = new Point(598, y), Size = new Size(320, 28), Font = new Font("Segoe UI", 11F) };
-                var sil = new Button { Text = "SİL", Location = new Point(926, y), Size = new Size(64, 30) };
+                var isim = new ComboBox { Location = new Point(320, y), Size = new Size(270, 28), DropDownStyle = ComboBoxStyle.DropDown, Font = new Font("Microsoft Sans Serif", 12F, FontStyle.Bold) };
+                var titr = new TextBox { Location = new Point(598, y), Size = new Size(320, 28), Font = new Font("Microsoft Sans Serif", 12F, FontStyle.Bold) };
+                var sil = new Button { Text = "SİL", Location = new Point(926, y), Size = new Size(64, 28), BackColor = Color.Silver, FlatStyle = FlatStyle.Flat, Font = new Font("Microsoft Sans Serif", 8.25F, FontStyle.Bold) };
                 isim.SelectedIndexChanged += (s, e) => { if (isimler.TryGetValue(isim.Text, out var t)) titr.Text = t; };
                 sil.Click += (s, e) => { isim.Text = ""; titr.Text = ""; };
                 satirlar.Add((no, isim, titr, sil));
@@ -85,9 +109,9 @@ namespace __NS__
             Buton(btnVer, "VER", 320, by, 150, 60, Color.LimeGreen, async (s, e) => await VerAsync());
             Buton(btnAl, "AL", 478, by, 110, 60, null, (s, e) => Al("AL"));
             Buton(btnGuncelle, "İSİM / ÜNVAN GÜNCELLE", 598, by, 200, 60, null, (s, e) => Guncelle());
-            Buton(btnTemizle, "TÜMÜNÜ SİL", 806, by, 184, 60, null, (s, e) => { foreach (var r in satirlar) { r.Isim.Text = ""; r.Titr.Text = ""; } });
-            Buton(btnIsim, "İSİM VER", 320, by + 68, 268, 48, Color.Khaki, async (s, e) => await IsimVerAsync());
-            Buton(btnIsimTitr, "İSİM + ÜNVAN VER", 598, by + 68, 268, 48, Color.Khaki, async (s, e) => await IsimTitrVerAsync());
+            Buton(btnTemizle, "TÜMÜNÜ SİL", 806, by, 184, 60, Color.DarkGray, (s, e) => { foreach (var r in satirlar) { r.Isim.Text = ""; r.Titr.Text = ""; } });
+            Buton(btnIsim, "İSİM VER", 320, by + 68, 268, 48, Color.LimeGreen, async (s, e) => await IsimVerAsync());
+            Buton(btnIsimTitr, "İSİM + ÜNVAN VER", 598, by + 68, 268, 48, Color.LimeGreen, async (s, e) => await IsimTitrVerAsync());
 
             Load += (s, e) => { IsimleriOku(); VerileriOku(); if (lst.Items.Count > 0 && lst.SelectedIndex < 0) lst.SelectedIndex = 0; DurumuYaz(); };
             Activated += (s, e) => IsimleriOku();
@@ -98,13 +122,22 @@ namespace __NS__
             };
         }
 
+        /// <summary>Bolum basligi: 24 px yesil serit, beyaz kalin yazi.</summary>
+        private static Label Serit(string metin, int x, int y, int w) => new()
+        {
+            Text = metin, Location = new Point(x, y), Size = new Size(w, 24), BackColor = Color.SeaGreen, ForeColor = Color.White,
+            Font = new Font("Microsoft Sans Serif", 9.75F, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(3, 0, 0, 0),
+        };
+
         private void Buton(Button b, string metin, int x, int y, int w, int h, Color? renk, EventHandler olay)
         {
             b.Text = metin;
             b.Location = new Point(x, y);
             b.Size = new Size(w, h);
             b.Font = new Font("Candara", 12F, FontStyle.Bold);
-            if (renk != null) { b.BackColor = renk.Value; b.FlatStyle = FlatStyle.Flat; }
+            b.BackColor = renk ?? Color.Silver;   // canli uygulamalardaki gibi: VER yesil, AL ve digerleri gumus, duz buton
+            b.FlatStyle = FlatStyle.Flat;
+            b.UseVisualStyleBackColor = false;
             b.Click += olay;
             Controls.Add(b);
         }
@@ -125,13 +158,21 @@ namespace __NS__
                 satirlar[i].Titr.Enabled = acik && k!.Pencereler[i].Titr != null;
             }
             lblBilgi.Text = k == null ? "" : n == 0 ? "Bu kelebekte yazı alanı yok." : $"{n} pencere  ·  {k.Sahne}";
+            onizleme.Image?.Dispose();
+            onizleme.Image = null;
+            try
+            {
+                string yol = k?.Resim == null ? "" : Path.Combine(AppContext.BaseDirectory, k.Resim);
+                if (yol.Length > 0 && File.Exists(yol)) using (var ham = Image.FromFile(yol)) onizleme.Image = new Bitmap(ham);
+            }
+            catch (Exception ex) { log("KELEBEK", "önizleme resmi okunamadı: " + ex.Message); }
             DurumuYaz();
         }
 
         private void DurumuYaz()
         {
             var k = yayinda;
-            lblYayin.Text = k == null ? "YAYINDA: -" : "YAYINDA: " + k.Etiket + (isimDurum == 1 ? "  (isim)" : isimDurum == 2 ? "  (isim + ünvan)" : "");
+            lblYayin.Text = k == null ? " YAYINDAKİ: -" : " YAYINDAKİ: " + k.Etiket + (isimDurum == 1 ? "  (isim)" : isimDurum == 2 ? "  (isim + ünvan)" : "");
             btnVer.BackColor = k != null && k == Secili ? Color.Red : Color.LimeGreen;
             btnVer.ForeColor = k != null && k == Secili ? Color.White : Color.Black;
             var hedef = k ?? Secili;
@@ -140,8 +181,11 @@ namespace __NS__
             btnIsim.Visible = hedef?.IsimAnimasyonlu ?? false;
             btnIsimTitr.Visible = hedef?.TitrAnimasyonlu ?? false;
             btnGuncelle.Enabled = (hedef?.Pencereler.Count ?? 0) > 0;
-            btnIsim.BackColor = isimDurum >= 1 ? Color.Red : Color.Khaki;
-            btnIsimTitr.BackColor = isimDurum == 2 ? Color.Red : Color.Khaki;
+            btnIsim.BackColor = isimDurum >= 1 ? Color.Red : Color.LimeGreen;
+            btnIsimTitr.BackColor = isimDurum == 2 ? Color.Red : Color.LimeGreen;
+            btnIsim.ForeColor = isimDurum >= 1 ? Color.White : Color.Black;
+            btnIsimTitr.ForeColor = isimDurum == 2 ? Color.White : Color.Black;
+            lst.Invalidate();
         }
 
         private bool Bagli()
@@ -288,6 +332,9 @@ namespace __NS__
             }
             finally { mesgul = false; DurumuYaz(); }
         }
+
+        /// <summary>GRAFIK penceresinin sekmesi olarak gomuluyken pencere kapanirken yazilari saklar.</summary>
+        public void Kaydet() => VerileriYaz();
 
         /// <summary>Ana penceredeki GRAFIK-1 SIFIRLA sonrasi: komut gondermeden durumu temizler.</summary>
         public void DurumuSifirla()

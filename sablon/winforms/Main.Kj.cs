@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace __NS__
 {
-    // viztools-sablon: 12
+    // viztools-sablon: 14
     /// <summary>
     /// KJ blogu: bolum/KJ listeleri (kj_list.json), duzenleme, VER/AL, acil durum, TUMUNU AL.
     ///
@@ -220,6 +220,12 @@ namespace __NS__
                     }
                 }
                 if (KjTipleri.Cakismalar.Length > 0) { d.Add(""); d.Add("-- (ekran temizleniyor) --"); btn_TumunuAl_Click(btn_TumunuAl, EventArgs.Empty); sonVer.Clear(); }
+                if (GrafikTipleri.Tumu.Count > 0)
+                {
+                    using var gf = new GrafikForm(VizGrafik, (a, b) => { });
+                    await gf.DokumAsync(Baslik);
+                    if (Environment.GetEnvironmentVariable("VIZTOOLS_GORUNTU") == "1") gf.GoruntuleriYaz(VizrtExt.DokumDosyasi);   // pencere goruntuleri (PNG)
+                }
                 Baslik("EKRAN BOSKEN: KJ AL"); KjAl();
                 Baslik("EKRAN BOSKEN: TUMUNU AL"); btn_TumunuAl_Click(btn_TumunuAl, EventArgs.Empty);
             }
@@ -358,16 +364,19 @@ namespace __NS__
             // KELEBEK: sahneleri KelebekTipleri.Sahne.cs'te; ikinci motorda (GRAFIK-1) calisir
             if (VizrtExt.Dokum != null) BeginInvoke(new Action(async () => await DokumCalistirAsync()));   // "/dokum": senaryoyu oynat, kapan
 
-            btn_Kelebek.Enabled = KelebekTipleri.Tumu.Count > 0;
+            // GRAFIK penceresi: KELEBEK sekmesi + her grafik klasoru icin bir sekme (yalnizca uygulamada tanimli olanlar)
+            btn_Kelebek.Text = GrafikTipleri.Tumu.Count > 0 ? "GRAFİK" : "KELEBEK";
+            btn_Kelebek.Enabled = KelebekTipleri.Tumu.Count > 0 || GrafikTipleri.Tumu.Count > 0;
             btn_Kelebek.Click += (s, e) =>
             {
-                if (kelebekForm == null || kelebekForm.IsDisposed) kelebekForm = new KelebekForm(VizGrafik, (a, b) => Log.Log(a, b));
-                kelebekForm.Show();
-                kelebekForm.Activate();
+                if (grafikForm == null || grafikForm.IsDisposed) grafikForm = new GrafikForm(VizGrafik, (a, b) => Log.Log(a, b));
+                grafikForm.Show();
+                grafikForm.Activate();
             };
+            FormClosing += (s, e) => grafikForm?.Kaydet();
         }
 
-        private KelebekForm? kelebekForm;
+        private GrafikForm? grafikForm;
 
         /// <summary>
         /// Kisayol: buton yazisinin sonundaki "(F3)" gibi tus o butona basar. F7 / F8 Main.cs'te islenir.

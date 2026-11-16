@@ -20,6 +20,7 @@
   <ItemGroup>
     <!-- ShowData cikti klasorune kopyalanir. Calisan veri (kj_list.json) derlemeyle DAGITILMAZ:
          uygulama ilk acilista kj_list.ornek.json'dan olusturur, sonra hep kendi dosyasini kullanir. -->
+    <None Update="ShowData\onizleme\**" CopyToOutputDirectory="PreserveNewest" />
     <None Update="ShowData\scenes.txt;ShowData\setting;ShowData\IpList.txt;ShowData\DenyIPlist.txt;ShowData\kj_list.ornek.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

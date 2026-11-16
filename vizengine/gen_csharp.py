@@ -68,7 +68,11 @@ def short_paths(containers: list[dict]) -> dict[str, str]:
     seviyeleri atlar; 127.0.0.1'de dogrulandi). Hala tekil degilse bir ata daha eklenir.
     Donus: name_path -> kisa yol
     """
-    full = [c["name_path"] for c in containers]
+    # ayni son ada sahip yollar: buyuk sahnelerde (binlerce container) her aday icin butun liste taranmasin
+    son_ada_gore: dict[str, list[list[str]]] = {}
+    for c_ in containers:
+        fp_ = c_["name_path"].lstrip("$").split("$")
+        son_ada_gore.setdefault(fp_[-1], []).append(fp_)
     out = {}
     for c in containers:
         parts = c["name_path"].lstrip("$").split("$")
@@ -82,10 +86,7 @@ def short_paths(containers: list[dict]) -> dict[str, str]:
             cand = named[-k:]
             # cand dizisi, tam yolun icinde (sirayla, aralikli) kac container'da geciyor?
             hits = 0
-            for f in full:
-                fp = f.lstrip("$").split("$")
-                if fp[-1] != cand[-1]:
-                    continue
+            for fp in son_ada_gore.get(cand[-1], ()):
                 i = 0
                 for x in fp:
                     if i < len(cand) and x == cand[i]:

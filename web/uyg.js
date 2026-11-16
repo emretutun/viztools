@@ -253,6 +253,17 @@ function kelebekCiz() {
   kutu.innerHTML = "";
   $("#dKelebekOzet").textContent = kelebekSecim().size || "";
   const secili = kelebekSecim(), tumu = kelebekTumu(), klasor = $("#uKelebek").value.trim().replace(/\/+$/, "");
+  const pr = projeGecerli();
+  if (pr) {
+    const d = el("div", "proje-ozet");
+    d.appendChild(el("b", null, "Program klasöründen eklenenler"));
+    d.appendChild(el("div", "small", "KELEBEK sekmesi: " + (pr.kelebekler.length ? pr.kelebekler.length + " sahne" : "yok")));
+    [...new Set(pr.grafikler.map(g => g.klasor))].forEach(k =>
+      d.appendChild(el("div", "small", k + " sekmesi: " + pr.grafikler.filter(g => g.klasor === k).map(g => g.etiket).join(", "))));
+    d.appendChild(el("div", "muted small", "Üretilen uygulamada GRAFİK butonu bu sekmelerle açılır. Değiştirmek için 1 Sahne adımında klasörü yeniden okuyun."));
+    kutu.appendChild(d);
+    $("#dKelebekOzet").textContent = (kelebekSecim().size + pr.kelebekler.length + pr.grafikler.length) || "";
+  }
   kutu.appendChild(el("div", "muted small",
     "viztools Graphic Hub klasörünü okuyamaz; klasör yolu yalnızca sahne yolunu kurmak içindir. Kelebekleri üç yoldan biriyle ekleyin: " +
     "(1) klasörü yazıp o klasörün .via arşivinden topluca alın, (2) her kelebeği Artist'te açıp tarayın, (3) Show TV adlandırmasındaki (ISIM1 / TITLE1) kelebeklerin adlarını aşağıya yazın."));
@@ -315,6 +326,15 @@ function kelebekCiz() {
     yazi.textContent = `${k.etiket} · ${k.adet || (k.pencereler || []).length} pencere · ${akis} · ${yol} · ${k.kaynak || "tarama"}`;
     satir.appendChild(c); satir.appendChild(yazi); kutu.appendChild(satir);
   });
+}
+
+/** Program klasorunden gelen sahneler (app.js: projeUygula): kelebekler ve grafik sekmeleri plana eklenir. */
+function projeGecerli() { return UYG.proje && MODEL && MODEL.scene.name === UYG.proje.kj ? UYG.proje : null; }
+function projeEkleri(plan) {
+  const p = projeGecerli(); if (!p) return;
+  const var_ = new Set((plan.kelebekler || []).map(k => (k.sahne || k.anahtar).toLowerCase()));
+  plan.kelebekler = (plan.kelebekler || []).concat(p.kelebekler.filter(k => !var_.has((k.sahne || k.anahtar).toLowerCase())));
+  plan.grafikler = p.grafikler;
 }
 
 function kelebekPlan(klasor) {
@@ -382,6 +402,7 @@ async function onizlemeCiz() {
   let plan;
   try { plan = planKur(); } catch (e) { kutu.style.height = ""; kutu.innerHTML = `<div class="oz-uyari" style="padding:10px">${esc(e.message)}</div>`; return; }
   plan.kelebekler = kelebekPlan($("#uKelebek").value.trim());
+  projeEkleri(plan);
   plan.yerlesim = UYG.yerlesim || {};
   plan.yazilar = UYG.yazilar || {};
   plan.uygulama = UYG.mod === "guncelle" && UYG.meta ? UYG.meta.uygulama : $("#uAd").value.trim();
@@ -401,8 +422,87 @@ function onizlemeBoya() {
   const kutu = $("#uOnizleme"); if (!kutu) return;
   kutu.classList.toggle("oz-buyuk", !!UYG.buyuk); $("#tasArac").classList.toggle("buyuk", !!UYG.buyuk);
   aracGuncelle();
-  if (UYG.gorunum === "kelebek") kelebekBoya(kutu); else if (ozSon) kjBoya(kutu, ozSon);
+  if (UYG.gorunum === "kelebek") grafikPencereBoya(kutu); else if (ozSon) kjBoya(kutu, ozSon);
   ozellikCiz();
+}
+
+// ---- GRAFIK penceresi (GrafikForm'un yerlesimi; duzenlenmez, yalnizca gosterilir): Kelebek sekmesi + klasor sekmeleri
+function planKelebekler() { const p = { kelebekler: kelebekPlan($("#uKelebek").value.trim()) }; projeEkleri(p); return p.kelebekler; }
+function planGrafikler() { const p = projeGecerli(); return p ? p.grafikler : (UYG.mod === "guncelle" && UYG.meta && UYG.meta.grafikler) || []; }
+const resimAdresi = (yol) => "/api/proje/resim?yol=" + encodeURIComponent(yol);
+
+function grafikPencereBoya(kutu) {
+  const grafikler = planGrafikler(), sekmeler = [];
+  if (planKelebekler().length) sekmeler.push("Kelebek");
+  [...new Set(grafikler.map(g => g.klasor))].forEach(k => sekmeler.push(k));
+  if (!sekmeler.length) { kelebekBoya(kutu); return; }
+  if (!sekmeler.includes(UYG.grSekme)) UYG.grSekme = sekmeler[0];
+  if (UYG.grSekme === "Kelebek") kelebekBoya(kutu); else grafikSayfaBoya(kutu, grafikler.filter(g => g.klasor === UYG.grSekme));
+  const serit = el("div", "oz-sekme");
+  sekmeler.forEach(a => { const b = el("button", a === UYG.grSekme ? "sec" : null, a); b.type = "button"; b.onclick = () => { UYG.grSekme = a; onizlemeBoya(); }; serit.appendChild(b); });
+  kutu.prepend(serit);
+  const p = kutu.querySelector(".oz-pencere"); if (p) p.style.top = "34px";
+  if (kutu.style.height) kutu.style.height = (parseFloat(kutu.style.height) + 34) + "px";
+}
+
+function grafikSayfaBoya(kutu, sahneler) {
+  kutu.innerHTML = "";
+  UYG.grSecim = UYG.grSecim || {};
+  const sec = UYG.grSecim[UYG.grSekme] = UYG.grSecim[UYG.grSekme] || { s: 0, g: 0 };
+  if (sec.s >= sahneler.length) sec.s = 0;
+  const sahne = sahneler[sec.s]; if (sec.g >= sahne.gruplar.length) sec.g = 0;
+  const grup = sahne.gruplar[sec.g];
+  const W = 1486, H = 700, olcek = olcekHesapla(kutu, W, H);
+  kutu.style.height = Math.ceil(H * olcek) + "px"; kutu.style.width = Math.ceil(W * olcek) + "px";
+  const p = el("div", "oz-pencere"); p.style.width = W + "px"; p.style.height = H + "px"; p.style.transform = `scale(${olcek})`; p.style.background = "#fff";
+  const koy = (cls, x, y, w, h, metin) => { const d = el("div", cls, metin); d.style.cssText += `;position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px`; p.appendChild(d); return d; };
+  const serit = (x, y, w, metin) => koy("oz-serit", x, y, w, 24, metin);
+  const liste = (x, y, w, h, kalemler, secili, tikla) => {
+    const l = koy("oz-zebra", x, y, w, h, "");
+    kalemler.forEach((ad, i) => { const d = el("div", i === secili ? "sec" : null, ad); d.onclick = () => tikla(i); l.appendChild(d); });
+  };
+  const k = 6, sol = 300, sag = 384;
+  let y = k;
+  if (sahneler.length > 1) {
+    const sh = Math.min(sahneler.length * 30 + 3, 153);
+    serit(k, y, sol, "SAHNELER");
+    liste(k, y + 24, sol, sh, sahneler.map(s => s.etiket), sec.s, (i) => { sec.s = i; sec.g = 0; onizlemeBoya(); });
+    y += 24 + sh + k;
+  }
+  serit(k, y, sol, "GRAFİKLER");
+  liste(k, y + 24, sol, H - y - 24 - k, sahne.gruplar.map(g => g.etiket), sec.g, (i) => { sec.g = i; onizlemeBoya(); });
+
+  const sx = W - sag - k; let ry = k;
+  if (sahne.resim) {
+    serit(sx, ry, sag, "ÖNİZLEME");
+    const r = koy("oz-resim", sx, ry + 24, sag, sag * 9 / 16, ""); const img = el("img"); img.src = resimAdresi(sahne.resim); img.alt = "Sahnenin önizleme resmi"; r.appendChild(img);
+    ry += 24 + sag * 9 / 16 + k + 2;
+  }
+  const yb = koy("oz-k oz-lbl", sx, ry, 200, 20, "YAYINDAKİ:"); yb.style.fontSize = "13px";
+  koy("oz-yayin", sx, ry + 22, sag, 32, " -");
+  ry += 62;
+  const yari = (sag - k) / 2;
+  const ver = koy("oz-k oz-btn", sx, ry, yari, 46, "VER"); ver.style.background = OZ_RENK.LimeGreen; ver.style.fontSize = "18px";
+  const al = koy("oz-k oz-btn", sx + yari + k, ry, yari, 46, "AL"); al.style.background = "#c0c0c0"; al.style.fontSize = "18px";
+  const gun = koy("oz-k oz-btn", sx, ry + 52, yari, 34, "GÜNCELLE"); gun.style.background = OZ_RENK.LimeGreen; if (!grup.alanlar.length) gun.classList.add("pasif");
+  const orn = koy("oz-k oz-btn", sx + yari + k, ry + 52, yari, 34, "SAHNEDEKİ YAZILAR"); orn.style.background = "#c0c0c0"; orn.style.fontSize = "11px";
+  const sif = koy("oz-k oz-btn", sx + yari + k, ry + 100, yari, 26, "SIFIRLA"); sif.style.background = "#ffff00"; sif.style.fontSize = "11px";
+  const yol = koy("oz-k oz-lbl", sx, ry + 134, sag, 30, sahne.sahne || ""); yol.style.fontWeight = "400"; yol.style.fontSize = "11px"; yol.style.color = "#666";
+
+  const ox = k + sol + k, ow = sx - ox - k;
+  serit(ox, k, ow, "YAZILAR  ·  " + grup.etiket);
+  const alan = koy("oz-bolge", ox, k + 24, ow, H - 24 - 2 * k, ""); alan.style.overflow = "auto"; alan.style.background = "#fff";
+  const ic = el("div"); ic.style.cssText = "position:relative"; alan.appendChild(ic);
+  const n = grup.alanlar.length, gen = ow - 24, sutun = n > 12 && gen > 640 ? 2 : 1, sw = gen / sutun, etiket = Math.min(250, sw * 2 / 5), satirSayisi = Math.ceil(n / sutun) || 1;
+  ic.style.height = (16 + satirSayisi * 32) + "px";
+  grup.alanlar.forEach((a, i) => {
+    const s = Math.floor(i / satirSayisi), r = i % satirSayisi, x = 6 + s * sw, yy = 8 + r * 32;
+    const l = el("div", "oz-alan-ad", a.ad.replace(/_/g, " ").toLocaleUpperCase("en-US")); l.style.cssText = `position:absolute;left:${x}px;top:${yy + 3}px;width:${etiket - 6}px;height:22px`;
+    const t = el("div", "oz-alan-kutu", a.ornek || ""); t.style.cssText = `position:absolute;left:${x + etiket}px;top:${yy}px;width:${sw - etiket - 10}px;height:26px`;
+    ic.appendChild(l); ic.appendChild(t);
+  });
+  if (!n) { const b = el("div", "oz-alan-ad", "Bu grafikte yazı alanı yok. VER ile girer, AL ile çıkar."); b.style.cssText = "position:absolute;left:10px;top:12px;text-align:left;color:#666"; ic.appendChild(b); }
+  kutu.appendChild(p);
 }
 
 // ---- KJ paneli
@@ -415,7 +515,7 @@ function kjBoya(kutu, r) {
   const ust = el("div", "oz-ust");
   ust.appendChild(el("span", null, "KJ REJİ  ·  BAĞLAN"));
   ust.appendChild(el("span", null, "GRAFİK-1  ·  BAĞLAN"));
-  const kel = el("span", null, r.kelebek ? `KELEBEK (${r.kelebek})` : "KELEBEK"); if (!r.kelebek) kel.style.color = "#999";
+  const kel = el("span", null, r.grafik ? `GRAFİK (${(r.kelebek ? 1 : 0) + new Set((projeGecerli() || { grafikler: [] }).grafikler.map(g => g.klasor)).size} sekme)` : r.kelebek ? `KELEBEK (${r.kelebek})` : "KELEBEK"); if (!r.kelebek && !r.grafik) kel.style.color = "#999";
   kel.style.cursor = "pointer"; kel.title = "Kelebek penceresinin önizlemesi"; kel.onclick = () => gorunumSec("kelebek"); ust.appendChild(kel);
   const ad = el("span", null, r.uygulama || "(uygulama adı)"); ad.style.marginLeft = "auto"; ad.style.background = "transparent"; ad.style.border = "0"; ust.appendChild(ad);
   p.appendChild(ust);
@@ -464,7 +564,7 @@ function kjBoya(kutu, r) {
 
 // ---- Kelebek penceresi (KelebekForm'un yerlesimi; duzenlenmez, yalnizca gosterilir)
 function kelebekBoya(kutu) {
-  const liste = kelebekPlan($("#uKelebek").value.trim());
+  const liste = planKelebekler();
   kutu.innerHTML = "";
   if (!liste.length) {
     kutu.style.height = ""; kutu.style.width = "";
@@ -473,14 +573,18 @@ function kelebekBoya(kutu) {
   }
   if (UYG.kelSecili >= liste.length) UYG.kelSecili = 0;
   const secili = liste[UYG.kelSecili], adet = Math.max(2, ...liste.map(k => (k.pencereler || []).length));
-  const W = 1010, H = Math.max(430, 96 + adet * 46 + 150), olcek = olcekHesapla(kutu, W, H);
+  const W = secili.resim ? 1474 : 1010, H = Math.max(430, 96 + adet * 46 + 150), olcek = olcekHesapla(kutu, W, H);
   kutu.style.height = Math.ceil(H * olcek) + "px"; kutu.style.width = Math.ceil(W * olcek) + "px";
   const p = el("div", "oz-pencere"); p.style.width = W + "px"; p.style.height = H + "px"; p.style.transform = `scale(${olcek})`; p.style.background = "#e0ffff";
   const koy = (cls, x, y, w, h, metin) => { const d = el("div", cls, metin); d.style.cssText += `;position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px`; p.appendChild(d); return d; };
-  koy("oz-k oz-lbl", 12, 10, 260, 22, "KELEBEKLER");
-  const lb = koy("oz-bolge oz-kel-liste", 12, 36, 260, H - 48, ""); lb.style.overflow = "auto";
+  koy("oz-serit", 12, 10, 260, 24, "KELEBEKLER");
+  if (secili.resim) {
+    koy("oz-serit", 1020, 10, 440, 24, "ÖNİZLEME");
+    const r = koy("oz-resim", 1020, 34, 440, 248, ""); const img = el("img"); img.src = resimAdresi(secili.resim); img.alt = "Kelebek sahnesinin önizleme resmi"; r.appendChild(img);
+  }
+  const lb = koy("oz-zebra", 12, 34, 260, H - 46, ""); lb.style.overflow = "auto";
   liste.forEach((k, i) => { const d = el("div", i === UYG.kelSecili ? "sec" : null, k.etiket); d.onclick = () => { UYG.kelSecili = i; onizlemeBoya(); }; lb.appendChild(d); });
-  const yayin = koy("oz-k oz-lbl", 288, 10, 700, 24, "YAYINDA: -"); yayin.style.color = "#8b0000"; yayin.style.fontSize = "15px";
+  koy("oz-yayin", 288, 10, 702, 26, " YAYINDAKİ: -");
   const n = (secili.pencereler || []).length;
   const bilgi = koy("oz-k oz-lbl", 288, 36, 700, 20, n ? `${n} pencere  ·  ${secili.sahne || "(yol yok)"}` : "Bu kelebekte yazı alanı yok."); bilgi.style.fontWeight = "400"; bilgi.style.color = "#666"; bilgi.style.fontSize = "12px";
   for (let i = 0; i < adet; i++) {
@@ -492,11 +596,11 @@ function kelebekBoya(kutu) {
   }
   const by = 66 + adet * 46 + 14;
   koy("oz-k oz-btn", 320, by, 150, 60, "VER").style.background = OZ_RENK.LimeGreen;
-  koy("oz-k oz-btn", 478, by, 110, 60, "AL");
+  koy("oz-k oz-btn", 478, by, 110, 60, "AL").style.background = "#c0c0c0";
   const gun = koy("oz-k oz-btn", 598, by, 200, 60, "İSİM / ÜNVAN GÜNCELLE"); if (!n) gun.classList.add("pasif");
   koy("oz-k oz-btn", 806, by, 184, 60, "TÜMÜNÜ SİL");
-  if (secili.isim_in && secili.isim_out) koy("oz-k oz-btn", 320, by + 68, 268, 48, "İSİM VER").style.background = OZ_RENK.Khaki;
-  if (secili.isim_in && secili.isim_out && secili.titr_in && secili.titr_out) koy("oz-k oz-btn", 598, by + 68, 268, 48, "İSİM + ÜNVAN VER").style.background = OZ_RENK.Khaki;
+  if (secili.isim_in && secili.isim_out) koy("oz-k oz-btn", 320, by + 68, 268, 48, "İSİM VER").style.background = OZ_RENK.LimeGreen;
+  if (secili.isim_in && secili.isim_out && secili.titr_in && secili.titr_out) koy("oz-k oz-btn", 598, by + 68, 268, 48, "İSİM + ÜNVAN VER").style.background = OZ_RENK.LimeGreen;
   const akis = { duz: "VER: yazılar gönderilir, sahne arka katmana konur · AL: katman boşaltılır", stage: "VER: sahne katmana konur, bütün animasyon baştan oynar · AL: başa sar, katmanı boşalt",
                  director: "VER: BASA_CEK, katmana koy, IN · AL: BASA_CEK · isimler ayrı butonla girer" }[secili.akis] || "";
   const ak = koy("oz-k oz-lbl", 288, H - 26, 700, 20, akis); ak.style.fontWeight = "400"; ak.style.fontSize = "12px"; ak.style.color = "#555";
@@ -816,6 +920,7 @@ async function uret() {
     const plan = planKur();
     plan.sahne = sahne; plan.kelebek_klasoru = $("#uKelebek").value.trim();
     plan.kelebekler = kelebekPlan(plan.kelebek_klasoru);
+    projeEkleri(plan);
     plan.yerlesim = UYG.yerlesim || {};
     plan.yazilar = UYG.yazilar || {};
     let hedef, guncelle = UYG.mod === "guncelle";

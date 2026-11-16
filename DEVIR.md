@@ -110,6 +110,36 @@ Sonra KJ sahnesi yukluyken listeden eklenecekleri isaretleyip uretin ya da gunce
 - Tuvalin ustundeki **Kelebek penceresi** gorunumu, uygulamadaki KELEBEK penceresini gosterir (listeden bir kelebege
   tiklayinca pencere sayisi ona gore degisir); yalnizca gosterir, duzenlenmez.
 
+## Program klasorunden tam uygulama (arsiv)
+
+`vizengineia.py` arsivden artik sunlari da cikarir (canli taramayla karsilastirilarak cozuldu):
+yazi geometrisi ve metni (etiket 056e), container aktifligi (0301), animasyon kanallari (02b1 kanal adi, 02c0 director
+sira yolu "0/3/1") ve arsivin sonundaki Graphic Hub klasor tablosu (`sahne_klasorleri`, `read_via(path, ad, klasor)`).
+Iki KJ sahnesinde (HT_SPOR_KJ_v5, 2026_HT_KJ_V02) arsivden gelen analiz canli taramayla aynidir.
+
+`vizengine\proje.py`: `arsiv_ozeti` (REJI kokleri + klasorler), `sahneleri_oku` (tur: kj / kelebek / grafik; taramalar
+`scenes\_proje\` altina). KJ sayilma kurali: bandi olan ve ADINDA KJ gecen sahne; KJ klasorundeki diger sahneler grafiktir. Adinda KJ gecen
+sahne hic yoksa bandi olan sahneler (`kj_aday`) ana panel adayi olarak sunulur.
+`vizengine\grafik.py`: `grafik_analiz` (giris + cikis cifti olan her grup bir grafik; yazi alanlari = grubun
+director'larinin oynattigi yazili container'lar; cift yoksa sahnenin tamami tek grafik), `sahne_cs`.
+Plan: `grafikler[]` {anahtar, etiket, sahne, klasor (sekme adi), tarama, gruplar[{ad, etiket, giris, cikis, alanlar[]}]}.
+
+Sablon: `GrafikForm.cs` (GRAFIK penceresi: TabControl; KELEBEK sekmesine KelebekForm gomulur, her klasor icin bir
+`GrafikSayfasi`), `GrafikTipleri.cs`; uretilen `GrafikTipleri.Sahne.cs`. Ana penceredeki buton grafik varsa GRAFIK
+adini alir. Grafikler GRAFIK-1 motorunda `GrafikTipleri.Katman` (MAIN) katmaninda oynar; ayni katmanda baska grafik
+varsa once o alinir. Dokum senaryosu her grafik sahnesinin ilk iki grafigini oynatir ("GRAFIK ..." adimlari).
+
+Onizleme resmi: Graphic Hub sahnenin kayitli kucuk resmini arsive koyar (IconLarge 640x360 JPEG); `via.sahne_resmi`
+cikarir, `proje.sahneleri_oku` taramanin yanina `.jpg` yazar (5 KB'tan kucukse duz siyah sayilir, alinmaz), kalemde
+`resim`. Uretici resmi uygulamaya `ShowData\onizleme\` altina kopyalar (`uretec._onizleme_resimleri`, kalemde `_resim`).
+GRAFIK penceresinin tasarimi canli uygulamalardan alindi (`GrafikForm.cs` basindaki aciklama). Pencerenin gercek
+goruntusunu almak icin dokum modu `VIZTOOLS_GORUNTU=1` ortam degiskeniyle calistirilir: her sekme
+`<dokum>.grafik-N.png` olarak yazilir (ekranda gosterilmez, hicbir yere baglanmaz).
+Tasarimcida GRAFIK penceresi onizlemesi: `uyg.js` grafikPencereBoya / grafikSayfaBoya.
+
+Arayuz: 1 Sahne adiminda "Program klasorunu ac" (`webpp.js`: projeAc / projeOku / projeUygula); secim
+`UYG.proje` ile Uygulama adimina tasinir (`uyg.js`: projeEkleri).
+
 ## Ust uste binen grafikler
 
 `ozeller[]` / `ogeler[].cakisir`: kimlik listesi (`"bant"`, `"ozel:KOD"`, `"oge:anahtar"`). Uretici bunlari

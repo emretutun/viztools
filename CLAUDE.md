@@ -13,6 +13,9 @@ Analizin tahmin yuruttugu noktalar `kararlar` listesindedir: tahmini sessizce ka
 Kullanici "X sahnesinin reji uygulamasini yap" ya da "sahne degisti, guncelle" derse
 SKILL.md'deki akisi izle. Skill kurulu degilse once `python kur.py` calistirmasini oner.
 
+Program klasorunden tam uygulama (KJ + kelebek + grafik sekmeleri) yalnizca `.via` arsivinden okunur: `vizengine/proje.py`,
+`vizengine/grafik.py`, sablon `GrafikForm.cs`. Engine'den klasor / sahne yukleyerek okuma kapali.
+
 ## Kurallar
 - Yalnizca 127.0.0.1. Baska IP'ye baglanma; sahne scriptlerindeki yayin PC IP'lerine bir sey basma.
 - Viz sahnelerine ve veritabanlarina (Graphic Hub dahil) yazma; viztools yalnizca GET gonderir, bunu gevsetme.

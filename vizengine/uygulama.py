@@ -59,7 +59,7 @@ def kalici_alanlar(plan: dict, eski: dict | None, model: dict | None = None) -> 
     """
     if not eski:
         return
-    for k in ("fon", "kelebekler", "kelebek_ayar", "oynatma", "yerlesim", "yazilar"):
+    for k in ("fon", "kelebekler", "kelebek_ayar", "grafikler", "grafik_ayar", "oynatma", "yerlesim", "yazilar"):
         if k in eski and k not in plan:
             plan[k] = eski[k]
     if model:

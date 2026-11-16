@@ -210,6 +210,8 @@ def sahne_cs(plan: dict, cs) -> str:
         ek = "".join(f", {ad} = {cs(k[alan])}" for ad, alan in (("Giris", "giris"), ("BasaCek", "basa_cek"), ("IsimIn", "isim_in"),
                                                               ("IsimOut", "isim_out"), ("TitrIn", "titr_in"), ("TitrOut", "titr_out"),
                                                               ("Klip", "klip")) if k.get(alan))
+        if k.get("_resim"):
+            ek += f", Resim = {cs(k['_resim'])}"
         if k.get("gorunur"):
             ek += ", Gorunur = new[] { " + ", ".join(cs(g) for g in k["gorunur"]) + " }"
         L.append(f"            new() {{ Anahtar = {cs(k['anahtar'])}, Etiket = {cs(k['etiket'])}, Sahne = {cs(k['sahne'])}, Akis = {cs(k['akis'])}, "

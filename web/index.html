@@ -92,7 +92,8 @@
           </div>
           <select id="viaFile" class="select wide"></select>
           <input id="viaPath" class="input wide" placeholder="ya da tam yol: C:\...\sahne.via">
-          <button class="btn wide" id="btnVia">Dosyayı aç</button>
+          <button class="btn wide" id="btnVia">Tek sahne aç</button>
+          <button class="btn primary wide" id="btnProje" title="Arşivdeki program klasörünü (REJI) açar; KJ, kelebek ve grafik sahnelerini klasör klasör seçersiniz">Program klasörünü aç</button>
           <div id="recent" class="recent"></div>
         </section>
 
@@ -106,6 +107,22 @@
       </div>
 
       <div class="warn" id="warn" hidden></div>
+
+      <section class="proje" id="proje" hidden>
+        <div class="proje-bas">
+          <div>
+            <h2>Program klasörü</h2>
+            <div class="muted small" id="projeAciklama">Uygulamada kullanılacak sahneleri klasör klasör işaretleyin. Her klasör, uygulamadaki GRAFİK penceresinde bir sekme olur; KJ klasöründen seçilen sahne ana paneldir.</div>
+          </div>
+          <label class="fl proje-kok">Program klasörü<select id="projeKok" class="select"></select></label>
+        </div>
+        <div id="projeKlasorler"></div>
+        <div class="proje-alt">
+          <span class="muted small" id="projeSayi"></span>
+          <button class="btn primary big" id="btnProjeOku" type="button">Seçilen sahneleri oku</button>
+        </div>
+        <div id="projeSonuc" hidden></div>
+      </section>
     </section>
 
     <!-- 2) DENETIM -->
@@ -148,7 +165,7 @@
           <div class="tas-arac" id="tasArac">
             <div class="seg tas-gor">
               <button class="seg-b active" id="gorKj" type="button">KJ paneli</button>
-              <button class="seg-b" id="gorKelebek" type="button">Kelebek penceresi</button>
+              <button class="seg-b" id="gorKelebek" type="button">GRAFİK penceresi</button>
             </div>
             <span class="tas-bos"></span>
             <button class="btn" id="tGeri" type="button" title="Geri al (Ctrl+Z)">↶ Geri al</button>

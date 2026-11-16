@@ -40,6 +40,7 @@ import subprocess
 
 from .gen_csharp import ident, render_csharp, short_paths, class_name, tek_satir
 from . import kelebek as _kelebek
+from . import grafik as _grafik
 
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SABLON = os.path.join(KOK, "sablon", "winforms")
@@ -183,6 +184,7 @@ def dogrula(plan: dict, model: dict) -> list[str]:
     if len(set(anahtarlar)) != len(anahtarlar):
         hatalar.append("bantlar: ayni anahtar birden fazla")
     hatalar += _kelebek.dogrula(plan)
+    hatalar += _grafik.dogrula(plan)
     return hatalar
 
 
@@ -190,8 +192,9 @@ def dogrula(plan: dict, model: dict) -> list[str]:
 #  URETILEN C# DOSYALARI
 # =========================================================================
 BANT_ALANI = "altbant"
-SABLON_SURUMU = 12          # Main.Kj.cs / KjTipleri.cs mantigi degisince artar; guncellemede eski surum yenilenir
+SABLON_SURUMU = 14          # Main.Kj.cs / KjTipleri.cs mantigi degisince artar; guncellemede eski surum yenilenir
 SABLON_MANTIK = ("Main.Kj.cs", "KjTipleri.cs", "VizrtExt.cs", "KelebekForm.cs", "KelebekTipleri.cs",
+                 "GrafikForm.cs", "GrafikTipleri.cs",
                  "Program.cs", os.path.join("REBase", "Vizrt.cs"))   # son ikisi: dokum modu
 
 
@@ -222,6 +225,33 @@ def _cs(s: str | None) -> str:
     if s is None:
         return "null"
     return '"' + tek_satir(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _onizleme_resimleri(plan: dict, proje: str) -> None:
+    """
+    Kelebek ve grafik sahnelerinin onizleme resimlerini (kalem["resim"]: arsivden cikarilmis JPEG) uygulamaya kopyalar:
+    ShowData\\onizleme\\<ad>.jpg; kaleme "_resim" (uygulama klasorune gore yol) yazilir. Resmi olmayan kalemde "_resim" silinir.
+    """
+    import shutil
+    hedef = os.path.join(proje, "ShowData", "onizleme")
+    for i, k in enumerate(list(plan.get("kelebekler") or []) + list(plan.get("grafikler") or [])):
+        k.pop("_resim", None)
+        kaynak = k.get("resim")
+        if not kaynak or not os.path.exists(kaynak):
+            continue
+        os.makedirs(hedef, exist_ok=True)
+        ad = re.sub(r"[^A-Za-z0-9_.-]+", "_", f"{i:02d}_{k['anahtar']}") + ".jpg"
+        shutil.copyfile(kaynak, os.path.join(hedef, ad))
+        k["_resim"] = "ShowData\\onizleme\\" + ad
+    # eski uygulamada proje dosyasinda kopyalama kurali yoksa ekle
+    for f in os.listdir(proje):
+        if f.endswith(".csproj"):
+            yol = os.path.join(proje, f)
+            s = open(yol, encoding="utf-8-sig").read()
+            if "ShowData\\onizleme" not in s and '<None Update="ShowData\\scenes.txt;' in s:
+                s = s.replace('<None Update="ShowData\\scenes.txt;',
+                              '<None Update="ShowData\\onizleme\\**" CopyToOutputDirectory="PreserveNewest" />\n    <None Update="ShowData\\scenes.txt;', 1)
+                open(yol, "w", encoding="utf-8-sig").write(s)
 
 
 def cakismalar(plan: dict) -> list[tuple[str, str]]:
@@ -689,7 +719,7 @@ def onizleme(plan: dict, model: dict | None = None) -> dict:
                      + [k["satir1"], k["satir2"]] for i, k in enumerate(ornek)],
         "isimler": [list(x) for x in isim_ornekleri(plan, model)],
         "kontroller": kontroller, "gerek": gerek, "tasma": gerek > 593,
-        "kelebek": len(plan.get("kelebekler", [])), "uygulama": plan.get("uygulama") or "",
+        "kelebek": len(plan.get("kelebekler", [])), "grafik": len(plan.get("grafikler") or []), "uygulama": plan.get("uygulama") or "",
     }
 
 
@@ -903,8 +933,11 @@ def uret(plan_yolu: str, hedef: str, guncelle: bool = False, arayuz: bool = Fals
     # her iki modda: sahneye bagli dosyalar
     with open(os.path.join(proje, "KjTipleri.Sahne.cs"), "w", encoding="utf-8-sig") as f:
         f.write(sahne_cs(plan, model))
+    _onizleme_resimleri(plan, proje)
     with open(os.path.join(proje, "KelebekTipleri.Sahne.cs"), "w", encoding="utf-8-sig") as f:
         f.write(_kelebek.sahne_cs(plan, _cs))
+    with open(os.path.join(proje, "GrafikTipleri.Sahne.cs"), "w", encoding="utf-8-sig") as f:
+        f.write(_grafik.sahne_cs(plan, _cs))
     vs = os.path.join(proje, "VizScenes")
     os.makedirs(vs, exist_ok=True)
     for eski in os.listdir(vs):

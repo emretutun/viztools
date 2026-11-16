@@ -23,6 +23,7 @@ from vizengine.via import read_via, list_scenes, ViaError
 from vizengine.gen_csharp import write_csharp
 from vizengine.analiz import analiz_et, yanit_kaydet, rapor as analiz_raporu
 from vizengine.denetim import denetle, rapor_md as denetim_raporu
+from vizengine import proje as PROJE
 from vizengine import uygulama as U
 from vizengine.kelebek import adaylar as kelebek_adaylari, via_ice_al as kelebek_via_ice_al
 
@@ -291,6 +292,18 @@ class Handler(BaseHTTPRequestHandler):
                 "kararlar": an.get("kararlar", []),
                 "uygulamalar": U.mevcut_uygulamalar(),
                 "repos": U.REPOS})
+        if u.path == "/api/proje/resim":   # arsivden cikarilmis sahne onizleme resmi (yalnizca scenes\ altindaki .jpg)
+            yol = os.path.abspath((q.get("yol") or [""])[0])
+            if not yol.lower().endswith(".jpg") or os.path.commonpath([yol, os.path.abspath(SCENES_DIR)]) != os.path.abspath(SCENES_DIR) or not os.path.exists(yol):
+                return self.send_error(404)
+            with open(yol, "rb") as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if u.path == "/api/denetim":   # tasarimci icin: sahne adlandirma kurallarina uyuyor mu
             with _lock:
                 m, an = STATE["model"], STATE["analiz"]
@@ -341,6 +354,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": str(e)}, 400)
             _finish(model, "via")
             _remember(path, scene)
+            return self._json({"ok": True, "scene": model["scene"]})
+        if u.path == "/api/proje/arsiv":   # program klasorunden uygulama: arsivdeki klasorler ve sahneleri (engine gerekmez)
+            try:
+                return self._json(PROJE.arsiv_ozeti(data.get("path", "")))
+            except (ViaError, OSError) as e:
+                return self._json({"error": str(e)}, 400)
+        if u.path == "/api/proje/oku":     # secilen sahneleri oku ve turlerine ayir (kj / kelebek / grafik)
+            try:
+                return self._json({"sahneler": PROJE.sahneleri_oku(data.get("path", ""), data.get("sahneler") or [])})
+            except (ViaError, OSError) as e:
+                return self._json({"error": str(e)}, 400)
+        if u.path == "/api/proje/kj":      # projenin KJ sahnesini yukle (klasorune gore: ayni adli sahneler olabilir)
+            try:
+                model = read_via(data.get("path", ""), data.get("ad"), data.get("klasor"))
+            except (ViaError, OSError) as e:
+                return self._json({"error": str(e)}, 400)
+            _finish(model, "via")
             return self._json({"ok": True, "scene": model["scene"]})
         if u.path == "/api/uygulama/yanit":   # rejinin yaniti sahneyle saklanir (ogrenilen\<sahne>.json), analiz yenilenir
             with _lock:

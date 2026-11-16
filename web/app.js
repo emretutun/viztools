@@ -273,10 +273,140 @@ async function denetimYukle() {
   });
 }
 
+// ---------------------------------------------------------------- program klasorunden uygulama (arsiv)
+const PROJE = { via: "", ozet: null, secili: new Set(), sonuc: null, kj: null };
+const pKimlik = (klasor, ad) => klasor + "\u0001" + ad;
+
+async function projeAc() {
+  const via = $("#viaPath").value.trim() || $("#viaFile").value;
+  if (!via) { toast("Önce bir .via dosyası seçin ya da yolunu yazın", true); return; }
+  const b = $("#btnProje"); b.disabled = true; b.textContent = "Arşiv okunuyor…";
+  try {
+    PROJE.ozet = await api("/api/proje/arsiv", { path: via });
+    PROJE.via = via; PROJE.secili = new Set(); PROJE.sonuc = null; PROJE.kj = null;
+    const sel = $("#projeKok");
+    sel.innerHTML = PROJE.ozet.kokler.map(k => `<option>${esc(k)}</option>`).join("");
+    if (!PROJE.ozet.kokler.length) { toast("Arşivde sahne klasörü bulunamadı", true); return; }
+    $("#proje").hidden = false; $("#projeSonuc").hidden = true;
+    projeCiz();
+    $("#proje").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) { toast(e.message, true); }
+  finally { b.disabled = false; b.textContent = "Program klasörünü aç"; }
+}
+
+function projeCiz() {
+  const kok = $("#projeKok").value, kutu = $("#projeKlasorler"); kutu.innerHTML = "";
+  const klasorler = Object.entries(PROJE.ozet.klasorler).filter(([y]) => y === kok || y.startsWith(kok + "/"));
+  klasorler.forEach(([yol, sahneler]) => {
+    const blok = el("div", "proje-k");
+    const bas = el("div", "proje-k-b");
+    bas.appendChild(el("b", null, yol === kok ? "(klasörün kendisi)" : yol.slice(kok.length + 1).replace(/_/g, " ")));
+    bas.appendChild(el("span", "muted small", sahneler.length + " sahne"));
+    const hepsi = el("button", "proje-hepsi", "tümünü seç"); hepsi.type = "button";
+    hepsi.onclick = () => {
+      const tumu = sahneler.every(a => PROJE.secili.has(pKimlik(yol, a)));
+      sahneler.forEach(a => tumu ? PROJE.secili.delete(pKimlik(yol, a)) : PROJE.secili.add(pKimlik(yol, a)));
+      projeCiz();
+    };
+    bas.appendChild(hepsi); blok.appendChild(bas);
+    const liste = el("div", "proje-s");
+    sahneler.slice().sort((a, b) => a.localeCompare(b, "tr", { numeric: true })).forEach(ad => {
+      const l = el("label", "proje-sahne"), c = el("input"); c.type = "checkbox"; c.checked = PROJE.secili.has(pKimlik(yol, ad));
+      c.onchange = () => { c.checked ? PROJE.secili.add(pKimlik(yol, ad)) : PROJE.secili.delete(pKimlik(yol, ad)); projeSay(); };
+      l.appendChild(c); l.appendChild(el("span", null, ad)); liste.appendChild(l);
+    });
+    blok.appendChild(liste); kutu.appendChild(blok);
+  });
+  projeSay();
+}
+function projeSay() {
+  $("#projeSayi").textContent = PROJE.secili.size ? PROJE.secili.size + " sahne seçildi" : "Henüz sahne seçilmedi";
+  $("#btnProjeOku").disabled = !PROJE.secili.size;
+}
+
+async function projeOku() {
+  const sahneler = [...PROJE.secili].map(k => { const [klasor, ad] = k.split("\u0001"); return { klasor, ad }; });
+  const b = $("#btnProjeOku"); b.disabled = true; b.textContent = sahneler.length + " sahne okunuyor…";
+  try {
+    PROJE.sonuc = (await api("/api/proje/oku", { path: PROJE.via, sahneler })).sahneler;
+    // varsayilan: adinda KJ gecenlerden surumu en yeni olan (ada gore sirali son)
+    const kjler = PROJE.sonuc.filter(s => s.tur === "kj").sort((a, b) => a.ad.localeCompare(b.ad, "tr", { numeric: true }));
+    PROJE.kj = kjler.length ? pKimlik(kjler[kjler.length - 1].klasor, kjler[kjler.length - 1].ad) : null;
+    projeSonucCiz();
+    $("#projeSonuc").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (e) { toast(e.message, true); }
+  finally { b.textContent = "Seçilen sahneleri oku"; projeSay(); }
+}
+
+function projeSonucCiz() {
+  const kutu = $("#projeSonuc"); kutu.innerHTML = ""; kutu.hidden = false;
+  // KJ adaylari: adinda KJ gecen bantli sahneler; hic yoksa bandi olan butun sahneler. Secilen ana panel olur,
+  // secilmeyen KJ surumleri uygulamaya girmez; adinda KJ gecmeyenler (canli_skor, FLOT ...) grafik sekmesidir.
+  const adaGore = (a, b) => a.ad.localeCompare(b.ad, "tr", { numeric: true });
+  const S = PROJE.sonuc, adli = S.filter(s => s.tur === "kj").sort(adaGore), kjler = adli.length ? adli : S.filter(s => s.kj_aday).sort(adaGore),
+    kel = S.filter(s => s.tur === "kelebek"), hata = S.filter(s => s.tur === "hata"),
+    gr = S.filter(s => s.tur === "grafik" && pKimlik(s.klasor, s.ad) !== PROJE.kj);
+  if (PROJE.kj && !kjler.some(s => pKimlik(s.klasor, s.ad) === PROJE.kj)) PROJE.kj = null;
+  kutu.appendChild(el("h2", null, "Okunan sahneler"));
+  const bolum = (baslik, aciklama) => { const d = el("div", "proje-k"); const b = el("div", "proje-k-b"); b.appendChild(el("b", null, baslik)); b.appendChild(el("span", "muted small", aciklama)); d.appendChild(b); kutu.appendChild(d); return d; };
+
+  const dk = bolum("KJ sahnesi (ana panel)", !kjler.length ? "Seçtikleriniz arasında alt bant sahnesi yok. KJ klasöründen adında KJ geçen bir sahne seçip yeniden okuyun."
+    : adli.length ? "Uygulamanın alt bant paneli bu sahneden üretilir. Birden fazlaysa birini seçin; seçilmeyen sürümler uygulamaya girmez."
+    : "Adında KJ geçen sahne yok. Alt bandı olan sahnelerden birini ana panel olarak seçin; diğerleri grafik sekmesinde kalır.");
+  kjler.forEach(s => {
+    const l = el("label", "proje-sahne genis"), r = el("input"); r.type = "radio"; r.name = "projeKj"; r.checked = PROJE.kj === pKimlik(s.klasor, s.ad);
+    r.onchange = () => { PROJE.kj = pKimlik(s.klasor, s.ad); projeSonucCiz(); };
+    l.appendChild(r); l.appendChild(el("span", null, s.ad)); l.appendChild(el("span", "muted small", s.kj_ozet || s.ozet)); dk.appendChild(l);
+  });
+
+  if (kel.length) {
+    const d = bolum("KELEBEK sekmesi", kel.length + " kelebek sahnesi");
+    const c = el("div", "proje-kel");
+    kel.forEach(s => { const k = el("div", "proje-kel-k");
+      if (s.resim) { const i = el("img"); i.src = "/api/proje/resim?yol=" + encodeURIComponent(s.resim); i.alt = ""; i.loading = "lazy"; k.appendChild(i); }
+      k.appendChild(el("b", null, s.kalem.etiket)); k.appendChild(el("span", "muted small", s.ozet)); c.appendChild(k); });
+    d.appendChild(c);
+  }
+  [...new Set(gr.map(s => s.sekme))].forEach(sekme => {
+    const d = bolum(sekme + " sekmesi", "GRAFİK penceresinde ayrı sekme");
+    gr.filter(s => s.sekme === sekme).forEach(s => {
+      const satir = el("div", "proje-gr"); satir.appendChild(el("b", null, s.ad)); satir.appendChild(el("span", "muted small", s.ozet));
+      const c = el("div", "den-chips"); s.kalem.gruplar.slice(0, 14).forEach(g => c.appendChild(el("span", "chip", g.etiket + (g.alanlar.length ? "  ·  " + g.alanlar.length : ""))));
+      if (s.kalem.gruplar.length > 14) c.appendChild(el("span", "chip bos", "+" + (s.kalem.gruplar.length - 14)));
+      satir.appendChild(c); d.appendChild(satir);
+    });
+  });
+  if (hata.length) {
+    const d = bolum("Okunamayanlar", hata.length + " sahne");
+    hata.forEach(s => d.appendChild(el("div", "small", s.ad + ": " + s.ozet)));
+  }
+  const alt = el("div", "proje-alt");
+  alt.appendChild(el("span", "muted small", "KJ sahnesi yüklenir; kelebekler ve grafik sekmeleri uygulamaya eklenir. Sahnelere hiçbir şey yazılmaz."));
+  const git = el("button", "btn primary big", "Bu sahnelerle devam et"); git.type = "button"; git.disabled = !PROJE.kj;
+  git.onclick = projeUygula; alt.appendChild(git); kutu.appendChild(alt);
+}
+
+async function projeUygula() {
+  const kj = PROJE.sonuc.find(s => (s.tur === "kj" || s.kj_aday) && pKimlik(s.klasor, s.ad) === PROJE.kj);
+  if (!kj) { toast("Bir KJ sahnesi seçin", true); return; }
+  try {
+    await api("/api/proje/kj", { path: PROJE.via, klasor: kj.klasor, ad: kj.ad });
+    // uygulama adimi bu listeyi plana ekler (uyg.js: projeEkleri)
+    UYG.proje = { kj: kj.ad, kelebekler: PROJE.sonuc.filter(s => s.tur === "kelebek").map(s => s.kalem),
+      grafikler: PROJE.sonuc.filter(s => s.tur === "grafik" && s !== kj).map(s => s.kalem) };
+    await loadModel();
+    toast("Proje yüklendi: " + kj.ad);
+    sayfaSec("den");
+  } catch (e) { toast(e.message, true); }
+}
+
 // ---------------------------------------------------------------- olaylar
 $("#btnScan").onclick = async () => { LAYER = $("#layer").value; try { await api("/api/scan", { layer: LAYER, details: $("#details").checked }); refreshStatus(); } catch (e) { toast(e.message, true); } };
 $("#btnVia").onclick = () => loadVia($("#viaPath").value.trim() || $("#viaFile").value);
 $("#viaFile").onchange = () => { if ($("#viaFile").value) $("#viaPath").value = ""; };
+$("#btnProje").onclick = projeAc;
+$("#projeKok").onchange = () => { PROJE.secili = new Set(); $("#projeSonuc").hidden = true; projeCiz(); };
+$("#btnProjeOku").onclick = projeOku;
 $("#layer").onchange = () => { LAYER = $("#layer").value; if (SEL) renderDetail(SEL); };
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   document.querySelectorAll(".tab").forEach(x => x.classList.remove("active")); t.classList.add("active");

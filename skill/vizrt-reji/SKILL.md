@@ -78,6 +78,14 @@ python "__VIZTOOLS__\vizapp.py" --hedef "<uygulama klasoru>" --guncelle
 - Kod degisikligi istenirse: uretilen dosyalara degil, `Main.Kj.cs` / `Main.cs`'e elle yaz.
   `KjTipleri.Sahne.cs` ve `VizScenes\` her guncellemede yeniden yazilir.
 
+## Program klasorunden tam uygulama
+
+Kullanici bir programin butun reji sahnelerinden (KJ + kelebekler + grafikler + canli mac ...) tek uygulama isterse:
+programin klasorunu Artist'ten `.via` olarak disa aktarmasini iste, sonra viztools arayuzunde 1 Sahne adiminda
+"Program klasorunu ac" akisini tarif et (klasor klasor sahne secimi). Engine'den klasor okunmaz; yalnizca arsiv.
+Arsivden okunan KJ sahnesi canli taramayla ayni sonucu verir. KJ olmayan sahneler GRAFIK penceresinde klasor adini
+tasiyan sekmede, genel bir grafik sayfasi olarak cikar (grafik listesi + yazi alanlari + VER / AL).
+
 ## Tahminler: sor, yaniti sakla
 
 Analiz emin olamadigi her noktayi `kararlar` listesine yazar (analiz raporunda "Kararlar", vizapp ciktisinda

@@ -11,8 +11,11 @@ Bilinen etiketler (ornek dosyalardan cikarildi, resmi belge yok):
   07c4 container   0317 adi   0349 uuid   07c5 alt container listesi (07c4'un hemen ardindan kardes)
   0522 plugin tipi 0623 geometri/plugin adi  062e parametre adi
   042f director    0422 adi   0430 cocuk sayisi (sirali, director'dan sonra gelir)
-Canli engine taramasinin aksine burada kanal/keyframe -> container eslesmesi,
-aktiflik ve text degerleri CIKARILAMAZ; sablon bunu belirtir.
+  0301 container aktif mi (1 bayt)   056e yazi geometrisinin metni
+  02b1 animasyon kanali adi (Position, progress ...)   02c0 kanali oynatan director'un sira yolu ("0/3/1":
+  kok director'un 0. cocugunun 3. cocugunun 1. cocugu). Kanallar container blogunun icinde durur.
+Boylece yazi alanlari, gorunurluk ve director -> container eslesmesi arsivden de cikar (canli taramadaki gibi).
+Cikmayanlar: container'in engine kimligi (id), director'un Artist'te acik / kapali durumu.
 """
 from __future__ import annotations
 
@@ -37,19 +40,36 @@ class ViaError(RuntimeError):
 
 
 # --------------------------------------------------------------- archive --
+_SON_OKUNAN: tuple | None = None   # (yol, degisim zamani, boyut, veri): buyuk arsiv her sahne icin yeniden okunmasin
+
+
 def _read(path: str) -> bytes:
+    global _SON_OKUNAN
+    st = os.stat(path)
+    anahtar = (os.path.abspath(path), st.st_mtime, st.st_size)
+    if _SON_OKUNAN and _SON_OKUNAN[:3] == anahtar:
+        return _SON_OKUNAN[3]
     data = open(path, "rb").read()
     if not data.startswith(b"VIZ3ARCH"):
         raise ViaError("Bu bir Viz arsivi degil (VIZ3ARCH basligi yok).")
+    _SON_OKUNAN = anahtar + (data,)
+    _TUREV.clear()
     return data
 
 
+_TUREV: dict = {}   # son okunan arsivden turetilenler (giris listesi, klasor kayitlari): her sahnede yeniden taranmasin
+
+
 def _entries(data: bytes) -> list[tuple[int, str, str]]:
+    if _SON_OKUNAN and _SON_OKUNAN[3] is data and "entries" in _TUREV:
+        return _TUREV["entries"]
     out = []
     for m in _ENTRY.finditer(data):
         if len(m.group("name")) != m.group("nl")[0] or len(m.group("type")) != m.group("tl")[0]:
             continue
         out.append((m.start(), m.group("name").decode("latin-1"), m.group("type").decode()))
+    if _SON_OKUNAN and _SON_OKUNAN[3] is data:
+        _TUREV["entries"] = out
     return out
 
 
@@ -58,9 +78,15 @@ def list_scenes(path: str) -> list[str]:
     return [n for _, n, t in _entries(_read(path)) if t == "SCENE"]
 
 
-def _scene_slice(data: bytes, scene: str | None) -> tuple[str, bytes]:
+def _scene_slice(data: bytes, scene: str | None, klasor: str | None = None) -> tuple[str, bytes]:
     ents = _entries(data)
     scenes = [(i, o, n) for i, (o, n, t) in enumerate(ents) if t == "SCENE"]
+    if scene is not None and klasor is not None:   # ayni adli sahneler farkli klasorlerde olabilir
+        ofsetler = {o for o, n, k in _sahne_kayitlari(data) if n == scene and k.lower() == klasor.rstrip("/").lower()}
+        secili = [x for x in scenes if x[1] in ofsetler]
+        if not secili:
+            raise ViaError(f"'{klasor}/{scene}' arsivde yok.")
+        scenes = secili
     if not scenes:
         # tek nesneli eski bicim: tum dosya
         return os.path.basename("sahne"), data
@@ -238,7 +264,8 @@ def _find_str(node, tag, depth=3):
 
 # ------------------------------------------------------------ containers --
 _CTOK = re.compile(
-    rb"\xfe\x07\xc4|\xfe\xf8\x3b|\xfe\x07\xc5|\xfe\xf8\x3a|\xfe\x03\x17(..)|\xfe\x03\x49(..)|\xfe\x06\x23(..)",
+    rb"\xfe\x07\xc4|\xfe\xf8\x3b|\xfe\x07\xc5|\xfe\xf8\x3a|\xfe\x03\x17(..)|\xfe\x03\x49(..)|\xfe\x06\x23(..)"
+    rb"|\xfe\x03\x01([\x00\x01])|\xfe\x05\x6e(..)|\xfe\x02\xb1(..)|\xfe\x02\xc0(..)",
     re.S)
 
 
@@ -268,7 +295,7 @@ def _container_tree_stream(stream: bytes) -> list[dict]:
             path = f"{lst['parent_path']}/{k}" if lst["parent_path"] else str(k)
             node = {"path": path, "id": counter[0], "name": None, "uuid": None, "plugins": [],
                     "expanded": None, "active": None, "depth": path.count("/"),
-                    "name_path": None, "children": [], "_pnp": lst["parent_np"]}
+                    "name_path": None, "children": [], "_pnp": lst["parent_np"], "_anim": [], "_kanal": None}
             lst["nodes"].append(node)
             open_c.append(node)
         elif tok == b"\xfe\xf8\x3b":
@@ -289,6 +316,22 @@ def _container_tree_stream(stream: bytes) -> list[dict]:
         elif tok == b"\xfe\xf8\x3a":
             if len(lists) > 1:
                 lists.pop()
+        elif m.group(4) is not None:
+            if open_c and open_c[-1]["active"] is None and open_c[-1]["name"] is not None:
+                open_c[-1]["active"] = m.group(4) == b"\x01"   # ilk 0301: container'in kendi aktifligi
+        elif m.group(5) is not None or m.group(6) is not None or m.group(7) is not None:
+            ln = struct.unpack("<H", m.group(5) or m.group(6) or m.group(7))[0]
+            if ln > 4096 or not open_c:
+                continue
+            text = stream[pos:pos + ln].decode("utf-8", "replace")
+            pos += ln
+            cur = open_c[-1]
+            if m.group(5) is not None:
+                cur.setdefault("text", text)          # yazi geometrisi (bos metin de yazi alanidir)
+            elif m.group(6) is not None:
+                cur["_kanal"] = text                  # kanal adi; ardindan director yolu gelir
+            elif re.fullmatch(r"\d+(/\d+)*", text):
+                cur["_anim"].append((cur["_kanal"] or "", text))
         else:
             ln = struct.unpack("<H", m.group(1) or m.group(2) or m.group(3))[0]
             if not (0 < ln < 1024):
@@ -327,21 +370,21 @@ def _directors(d: bytes) -> list[dict]:
     out = []
     it = iter(seq)
 
-    def parse(parent_path, parent_name):
+    def parse(parent_path, parent_name, sira=None):
         kind, name = next(it)
         while kind != "name":
             kind, name = next(it)
         shown = "Default" if name == "$root" else name
         name_path = f"{parent_path}${shown}" if parent_path else f"${shown}"
         node = {"name": shown, "name_path": name_path, "id": -1, "stage_path": "", "open": None,
-                "parent": parent_name, "sub_directors": [], "animated": [], "fields": []}
+                "parent": parent_name, "sub_directors": [], "animated": [], "fields": [], "_sira": sira}
         out.append(node)
         kind, cnt = next(it)
         if kind != "count" or cnt > 10000:
             return node
         child_parent = "" if (shown == "Default" and parent_path == "") else name_path
-        for _ in range(cnt):
-            child = parse(child_parent, shown)
+        for k in range(cnt):
+            child = parse(child_parent, shown, str(k) if sira is None else f"{sira}/{k}")
             node["sub_directors"].append(child["name"])
         return node
 
@@ -355,9 +398,10 @@ def _directors(d: bytes) -> list[dict]:
 
 
 # ------------------------------------------------------------------ main --
-def read_via(path: str, scene: str | None = None) -> dict:
+def read_via(path: str, scene: str | None = None, klasor: str | None = None) -> dict:
+    """klasor verilirse (Graphic Hub klasoru) o klasordeki sahne okunur ve sahne yolu modele yazilir."""
     data = _read(path)
-    scene_name, sdata = _scene_slice(data, scene)
+    scene_name, sdata = _scene_slice(data, scene, klasor)
     blocks = _zlib_blocks(sdata)
     if not blocks:
         raise ViaError(f"'{scene_name}' icin cozulebilir sahne blogu bulunamadi.")
@@ -378,22 +422,116 @@ def read_via(path: str, scene: str | None = None) -> dict:
             yield from flat(n["children"])
     containers = list(flat(roots))
 
+    # Kanallar container bloklarinda durur: director'un "animated" listesine tasinir (canli taramadaki bicim)
+    sirali = {d["_sira"]: d for d in directors if d.get("_sira") is not None}
+    for c in containers:
+        kanallar: dict[str, list[str]] = {}
+        for kanal, yol in c.pop("_anim", []):
+            kanallar.setdefault(yol, [])
+            if kanal and kanal not in kanallar[yol]:
+                kanallar[yol].append(kanal)
+        c.pop("_kanal", None)
+        for yol, adlar in kanallar.items():
+            if yol in sirali:
+                sirali[yol]["animated"].append({"container": c["name"], "id": c["id"], "open": True, "channels": adlar})
+    for d in directors:
+        d.pop("_sira", None)
+    detay = any("text" in c for c in containers)
+
     def strip(n):
-        return {k: v for k, v in n.items() if k != "children"} | {"children": [strip(c) for c in n["children"]]}
+        return {k: v for k, v in n.items() if k not in ("children", "_anim", "_kanal")} | {"children": [strip(c) for c in n["children"]]}
 
     return {
         "scene": {
             "name": scene_name, "layer": "MAIN_SCENE", "on_air": False,
+            **({"path": klasor.rstrip("/") + "/" + scene_name} if klasor else {}),
             "source": f"VIA dosyasi: {os.path.basename(path)}",
             "scanned_at": _dt.datetime.now().isoformat(timespec="seconds"),
             "container_count": len(containers), "director_count": len(directors),
         },
-        "warnings": [
-            "Bu sahne .via dosyasindan okundu: director'larin hangi container/kanali oynattigi, "
-            "aktiflik ve text degerleri dosyadan cikarilamaz. Tam bilgi icin sahneyi Artist'te acip canli tarayin.",
-        ] + ([f"Dis dosya referanslari: {', '.join(ext_files)}"] if ext_files else []),
+        "warnings": ([] if detay else [
+            "Bu sahne .via dosyasindan okundu ve yazi alani bulunamadi; tam bilgi icin sahneyi Artist'te acip canli tarayin.",
+        ]) + ([f"Dis dosya referanslari: {', '.join(ext_files)}"] if ext_files else []),
         "tree": [strip(r) for r in roots],
         "containers": [{k: v for k, v in c.items() if k != "children"} for c in containers],
         "directors": directors,
         "raw": {"tree": "", "stage": "", "director_list": " ".join(d["name"] for d in directors)},
     }
+
+
+# ---------------------------------------------------------------- klasorler --
+# Arsivin sonunda Graphic Hub klasor tablosu durur. Klasor kaydi:
+#   06 00 <uuid 16> <ust klasor uuid 16> <bayrak 1> <u16 len> <ad> 0f 27 ...
+# Dosya (sahne, resim ...) kaydi:
+#   05 00 <uuid 16> <klasor uuid 16> 00 <u16 len> <ad> <klasor uuid 16>
+_KLASOR = re.compile(rb"\x06\x00(.{16})(.{16})[\x00\x01](.)\x00([\x20-\x7e]{1,80}?)\x0f\x27", re.S)
+_DOSYA = re.compile(rb"\x05\x00(.{16})(.{16})\x00(.)\x00([\x20-\x7e]{1,100})", re.S)
+
+
+def _sahne_kayitlari(data: bytes) -> list[tuple[int, str, str]]:
+    """[(sahne girisinin ofseti, ad, klasor yolu)]: her sahne girisinin hemen ardindan dosya kaydi gelir."""
+    if _SON_OKUNAN and _SON_OKUNAN[3] is data and "kayitlar" in _TUREV:
+        return _TUREV["kayitlar"]
+    klasor = {}
+    for m in _KLASOR.finditer(data):
+        if len(m.group(4)) == m.group(3)[0]:
+            klasor[m.group(1)] = (m.group(4).decode("latin-1"), m.group(2))
+
+    def yol(u, derinlik=0):
+        if u not in klasor or derinlik > 30:
+            return ""
+        ad, ust = klasor[u]
+        return yol(ust, derinlik + 1) + "/" + ad
+
+    girisler = sorted((o, n) for o, n, t in _entries(data) if t == "SCENE")
+    kayitlar = []
+    for m in _DOSYA.finditer(data):
+        n = m.group(3)[0]
+        ad = m.group(4)[:n]
+        if len(ad) == n and data[m.start(4) + n:m.start(4) + n + 16] == m.group(2):
+            kayitlar.append((m.start(), ad.decode("latin-1"), yol(m.group(2))))
+    out, k = [], 0
+    for o, n in girisler:
+        while k < len(kayitlar) and kayitlar[k][0] < o:
+            k += 1
+        j = k
+        while j < len(kayitlar) and kayitlar[j][0] - o < 4096:   # giris basliginin icinde
+            if kayitlar[j][1] == n and (o, n, kayitlar[j][2]) not in out:
+                out.append((o, n, kayitlar[j][2]))   # ayni sahne birden fazla klasorde gorunebilir (baglanti)
+            j += 1
+    if _SON_OKUNAN and _SON_OKUNAN[3] is data:
+        _TUREV["kayitlar"] = out
+    return out
+
+
+def sahne_klasorleri(path: str) -> dict[str, list[str]]:
+    """Arsivdeki sahnelerin Graphic Hub klasorleri: {"/PROGRAM/REJI/KJ": [sahne adi, ...]} (klasor yoluna gore sirali)."""
+    out: dict[str, list[str]] = {}
+    for _, ad, klasor in _sahne_kayitlari(_read(path)):
+        if ad not in out.setdefault(klasor, []):
+            out[klasor].append(ad)
+    return dict(sorted(out.items()))
+
+
+# ---------------------------------------------------------------- onizleme resmi --
+# Graphic Hub her sahnenin kayitli kucuk resimlerini arsive de koyar: IconSmall (64x64) ve IconLarge (640x360), JPEG.
+#   "IconLarge" ... 04 00 "JPEG" <u32 boy> <u16 en> <u16 yukseklik> fe 00 05 <u32 boy> <jpeg>
+def sahne_resmi(path: str, scene: str, klasor: str | None = None) -> bytes | None:
+    """Sahnenin arsivdeki onizleme resmi (JPEG baytlari); yoksa None."""
+    data = _read(path)
+    _, sdata = _scene_slice(data, scene, klasor)
+    for ad in (b"IconLarge", b"IconSmall"):
+        i = sdata.find(ad)
+        if i == -1:
+            continue
+        j = sdata.find(b"\x04\x00JPEG", i, i + 200)
+        if j == -1:
+            continue
+        k = sdata.find(b"\xfe\x00\x05", j, j + 40)
+        if k == -1:
+            continue
+        boy = struct.unpack_from("<I", sdata, k + 3)[0]
+        jpg = sdata[k + 7:k + 7 + boy]
+        if jpg.startswith(b"\xff\xd8") and len(jpg) == boy:
+            return jpg
+    return None

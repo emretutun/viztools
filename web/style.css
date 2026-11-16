@@ -391,3 +391,44 @@ html,body{font:14px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-sys
 
 .oz-cak{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:#fbfcfe}
 .oz-cak-s{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;overflow-wrap:anywhere}
+
+/* ---- program klasorunden uygulama ---- */
+.proje{max-width:1180px;width:100%;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:18px;display:flex;flex-direction:column;gap:14px}
+.proje h2{margin:0;font-size:18px}
+.proje-bas{display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap}
+.proje-bas>div{flex:1 1 320px;min-width:0}
+.proje-kok{flex:0 1 420px;min-width:240px}
+.proje-kok .select{width:100%}
+#projeKlasorler,#projeSonuc{display:flex;flex-direction:column;gap:10px}
+.proje-k{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:#fbfcfe}
+.proje-k-b{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.proje-k-b b{font-size:14px}
+.proje-hepsi{margin-left:auto;border:0;background:transparent;color:var(--accent);cursor:pointer;font-size:12.5px;padding:0}
+.proje-s{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 12px}
+.proje-sahne{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;padding:3px 4px;border-radius:7px;min-width:0}
+.proje-sahne:hover{background:var(--accent-bg)}
+.proje-sahne span{overflow-wrap:anywhere}
+.proje-sahne.genis{gap:10px}
+.proje-gr{display:flex;flex-direction:column;gap:5px;padding:4px 0}
+.proje-alt{display:flex;align-items:center;gap:14px;justify-content:flex-end;flex-wrap:wrap}
+.proje-alt .muted{margin-right:auto}
+.proje-ozet{border:1px solid #c9d8fb;background:var(--accent-bg);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;overflow-wrap:anywhere}
+
+/* ---- GRAFIK penceresi onizlemesi (uretilen uygulamadaki GrafikForm'un gorunumu) ---- */
+.oz-sekme{position:absolute;left:0;top:0;right:0;height:34px;display:flex;gap:2px;align-items:flex-end;padding:0 6px;background:#f0f0f0;border-bottom:1px solid #808080;z-index:3;overflow:hidden}
+.oz-sekme button{border:1px solid #808080;border-bottom:0;background:#d3d3d3;color:#696969;font:700 13px "Segoe UI",sans-serif;padding:6px 16px;cursor:pointer;white-space:nowrap}
+.oz-sekme button.sec{background:#fff;color:#000}
+.oz-serit{background:#2e8b57;color:#fff;font:700 13px "Microsoft Sans Serif","Segoe UI",sans-serif;display:flex;align-items:center;padding-left:5px;box-sizing:border-box;white-space:nowrap;overflow:hidden}
+.oz-zebra{border:1px solid #555;background:#f0f8ff;box-sizing:border-box;overflow:auto;font:700 16px "Microsoft Sans Serif","Segoe UI",sans-serif}
+.oz-zebra div{height:30px;line-height:30px;padding:0 6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#f0f8ff;color:#000}
+.oz-zebra div:nth-child(even){background:#ffffe0}
+.oz-zebra div.sec{background:#0078d7;color:#fff}
+.oz-yayin{background:#ffff00;color:#c00000;font:700 18px "Microsoft Sans Serif","Segoe UI",sans-serif;display:flex;align-items:center;box-sizing:border-box;white-space:pre;overflow:hidden}
+.oz-resim{background:#000;border:1px solid #555;box-sizing:border-box;overflow:hidden}
+.oz-resim img{width:100%;height:100%;object-fit:contain;display:block}
+.oz-alan-ad{font:700 13px "Microsoft Sans Serif","Segoe UI",sans-serif;text-align:right;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#000}
+.oz-alan-kutu{border:1px solid #7a7a7a;background:#fff;box-sizing:border-box;font:700 16px "Microsoft Sans Serif","Segoe UI",sans-serif;line-height:24px;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#000}
+.proje-kel{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.proje-kel-k{border:1px solid var(--line);border-radius:10px;background:#fff;padding:6px;display:flex;flex-direction:column;gap:2px;font-size:12.5px;min-width:0}
+.proje-kel-k img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#000}
+.proje-kel-k b{overflow-wrap:anywhere}

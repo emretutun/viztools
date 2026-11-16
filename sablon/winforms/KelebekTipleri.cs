@@ -31,6 +31,8 @@ namespace __NS__
         public IReadOnlyList<string> Gorunur { get; init; } = Array.Empty<string>();
         /// <summary>Arka plan klibinin (SoftClip) container'i; KelebekTipleri.KlipDosya doluysa giristen once gonderilir.</summary>
         public string? Klip { get; init; }
+        /// <summary>Sahnenin onizleme resmi (uygulama klasorune gore yol: ShowData\onizleme\...); yoksa null.</summary>
+        public string? Resim { get; init; }
 
         public bool IsimAnimasyonlu => IsimIn != null && IsimOut != null;
         public bool TitrAnimasyonlu => IsimAnimasyonlu && TitrIn != null && TitrOut != null;

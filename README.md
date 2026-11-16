@@ -69,6 +69,14 @@ Elle verilen konumlar ve yazılar plana (`kumanda.json`: `yerlesim`, `yazilar`) 
 uygulamayı bu değerlerle yazar ve uygulama güncellenirken geri yüklenir. Yalnızca sağdaki KUMANDA
 paneli düzenlenir; KJ listesi, bölümler ve üst çubuk sabittir. Kelebek penceresi yalnızca gösterilir.
 
+### Üst üste binen grafikler
+
+Ekranda aynı yere gelen iki grafik varsa (örneğin logo ile CANLI etiketi, ya da bir grafik ile alt bant) bunu araca
+söyleyin: **Uygulama** adımında tuvalde butona tıklayın, sağdaki **Düzenle** sekmesinde **Ekranda üst üste biniyorsa**
+bölümünden çakıştığı grafikleri işaretleyin. Üretilen uygulamada biri verilirken öbürü ekrandaysa önce o alınır,
+yarım saniye beklenir, sonra yenisi girer. İşaret iki yönlüdür: X için Y'yi işaretlemek, Y verilirken X'in alınmasını
+da sağlar. "Alt bant" seçeneği hangi bant olursa olsun bandı kapsar.
+
 ### Sorular: araç tahmin etmez, sorar
 
 Sahneden kesin okunamayan noktalarda araç bir tahmin yürütür ve bunu **Sorular** sekmesinde seçenekli bir soru olarak

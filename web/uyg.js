@@ -81,6 +81,8 @@ async function yanitVer(id, deger) {
     const anahtar = (x) => x.grup + "|" + kodMetni(x);
     const kapali = new Set((UYG.analizListe ? UYG.analizListe.kalemler : []).filter(x => !x.secili).map(anahtar));
     r.liste.kalemler.forEach(x => { if (kapali.has(anahtar(x))) x.secili = false; });   // elle kapatilan kalemler kapali kalir
+    const eskiCak = new Map((UYG.analizListe ? UYG.analizListe.kalemler : []).filter(x => x.veri.cakisir).map(x => [anahtar(x), x.veri.cakisir]));
+    r.liste.kalemler.forEach(x => { if (eskiCak.has(anahtar(x))) x.veri.cakisir = eskiCak.get(anahtar(x)); });   // elle isaretlenen ust uste binenler de
     UYG.analizListe = r.liste;
     if (UYG.mod === "yeni") { gecmisIzle(); UYG.liste = r.liste; }
     uygCiz();
@@ -621,7 +623,7 @@ const TUR_ADI = { Button: "Buton", CheckBox: "Seçim", Label: "Etiket", TextBox:
 
 function ozellikCiz() {
   const kutu = $("#yanOzellik"); if (!kutu) return;
-  if (kutu.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;   // yazarken bozma
+  if (kutu.contains(document.activeElement) && document.activeElement.tagName === "INPUT" && document.activeElement.type !== "checkbox") return;   // yazarken bozma
   kutu.innerHTML = "";
   const yardim = (baslik, satirlar) => { const d = el("div", "oz-yardim"); d.appendChild(el("b", null, baslik)); const u = el("ul"); satirlar.forEach(t => u.appendChild(el("li", null, t))); d.appendChild(u); kutu.appendChild(d); };
   if (!UYG.liste) { kutu.appendChild(el("div", "muted small", "Önce bir sahne yükleyin.")); return; }
@@ -689,6 +691,8 @@ function ozellikCiz() {
     kutu.appendChild(h);
   }
 
+  if (tekil && kalem && kalemKimlik(kalem)) cakismaCiz(kutu, kalem);
+
   const dugmeler = el("div", "oz-dugme");
   const elleVar = sec.some(k => (UYG.yerlesim || {})[k.ad]) || sec.some(k => (UYG.yazilar || {})[k.ad]);
   const oto = el("button", "btn", "Otomatik yerine döndür"); oto.type = "button"; oto.disabled = !elleVar;
@@ -703,6 +707,43 @@ function ozellikCiz() {
   kutu.appendChild(dugmeler);
   if (tekil && !kalem && c.tur === "Button") kutu.appendChild(el("div", "muted small", "Bu buton şablonun sabit parçasıdır; kaldırılamaz, taşınıp boyutlandırılabilir ve yazısı değiştirilebilir."));
   if (!yaziDuzenlenir && tekil) kutu.appendChild(el("div", "muted small", "Bu kontrolün içeriği uygulama çalışırken dolar; burada yalnızca yeri ve boyutu ayarlanır."));
+}
+
+// ---- ust uste binenler: biri verilirken oburu ekrandaysa once o alinir (plan: ozeller / ogeler[].cakisir)
+function kalemKimlik(x) {
+  return x.grup === "bant" ? "bant" : x.grup === "ozel" ? "ozel:" + x.veri.kod : x.grup === "oge" ? "oge:" + x.veri.anahtar : null;
+}
+function cakisiyor(a, b) {
+  return (a.veri.cakisir || []).includes(kalemKimlik(b)) || (b.veri.cakisir || []).includes(kalemKimlik(a));
+}
+/** Cift tek yerde tutulur: bant olmayan kalemde (iki taraf da bant degilse ilkinde). */
+function cakismaAyarla(a, b, ac) {
+  const ka = kalemKimlik(a), kb = kalemKimlik(b);
+  const sil = (x, k) => { if (x.veri.cakisir) { x.veri.cakisir = x.veri.cakisir.filter(v => v !== k); if (!x.veri.cakisir.length) delete x.veri.cakisir; } };
+  // bant kimligi ortaktir: butun bant kalemlerinden silinmez, yalnizca karsi taraftan
+  if (a.grup !== "bant") sil(a, kb);
+  if (b.grup !== "bant") sil(b, ka);
+  if (!ac) return;
+  const [tutan, diger] = a.grup !== "bant" ? [a, kb] : [b, ka];
+  tutan.veri.cakisir = (tutan.veri.cakisir || []).concat([diger]);
+}
+function cakismaCiz(kutu, kalem) {
+  const benBant = kalem.grup === "bant";
+  const adaylar = [];
+  if (!benBant) adaylar.push({ ad: "Alt bant (TEKLİ / ÇİFTLİ KJ)", x: UYG.liste.kalemler.find(k => k.secili && k.grup === "bant") });
+  UYG.liste.kalemler.filter(k => k.secili && k !== kalem && (k.grup === "ozel" || k.grup === "oge"))
+    .forEach(k => adaylar.push({ ad: k.veri.etiket, x: k }));
+  const liste = adaylar.filter(a => a.x);
+  if (!liste.length) return;
+  const d = el("div", "oz-cak");
+  d.appendChild(el("b", null, "Ekranda üst üste biniyorsa"));
+  d.appendChild(el("div", "muted small", (benBant ? "Alt bant" : kalem.veri.etiket) + " verilirken aşağıda işaretli grafik ekrandaysa önce o alınır, sonra bu girer. Tersi de geçerlidir."));
+  liste.forEach(a => {
+    const l = el("label", "oz-cak-s"), c = el("input"); c.type = "checkbox"; c.checked = cakisiyor(kalem, a.x);
+    c.onchange = () => { gecmisIzle(); cakismaAyarla(kalem, a.x, c.checked); };
+    l.appendChild(c); l.appendChild(el("span", null, a.ad)); d.appendChild(l);
+  });
+  kutu.appendChild(d);
 }
 
 /** Hizalama: secili kontroller (en az iki). Boyut esitlemede ilk secilen olcu alinir. */

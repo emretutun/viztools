@@ -388,3 +388,6 @@ html,body{font:14px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-sys
 .recent .item{flex:none}
 .yukleniyor{padding:40px 16px;text-align:center;color:var(--muted)}
 .empty{align-content:center;gap:6px}
+
+.oz-cak{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:#fbfcfe}
+.oz-cak-s{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;overflow-wrap:anywhere}

@@ -190,7 +190,7 @@ def dogrula(plan: dict, model: dict) -> list[str]:
 #  URETILEN C# DOSYALARI
 # =========================================================================
 BANT_ALANI = "altbant"
-SABLON_SURUMU = 11          # Main.Kj.cs / KjTipleri.cs mantigi degisince artar; guncellemede eski surum yenilenir
+SABLON_SURUMU = 12          # Main.Kj.cs / KjTipleri.cs mantigi degisince artar; guncellemede eski surum yenilenir
 SABLON_MANTIK = ("Main.Kj.cs", "KjTipleri.cs", "VizrtExt.cs", "KelebekForm.cs", "KelebekTipleri.cs",
                  "Program.cs", os.path.join("REBase", "Vizrt.cs"))   # son ikisi: dokum modu
 
@@ -222,6 +222,21 @@ def _cs(s: str | None) -> str:
     if s is None:
         return "null"
     return '"' + tek_satir(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def cakismalar(plan: dict) -> list[tuple[str, str]]:
+    """
+    Ust uste binen grafik ciftleri: ozeller / ogeler[].cakisir = ["bant" | "ozel:KOD" | "oge:anahtar", ...].
+    Yon onemsizdir; plandan cikarilmis bir kaleme isaret eden cift sessizce dusulur.
+    """
+    var = {"bant"} | {"ozel:" + o["kod"] for o in plan["ozeller"]} | {"oge:" + o["anahtar"] for o in plan["ogeler"]}
+    ciftler = []
+    for kimlik, kalem in [("ozel:" + o["kod"], o) for o in plan["ozeller"]] + [("oge:" + o["anahtar"], o) for o in plan["ogeler"]]:
+        for diger in kalem.get("cakisir") or []:
+            cift = tuple(sorted((kimlik, diger)))
+            if diger in var and diger != kimlik and cift not in ciftler:
+                ciftler.append(cift)
+    return ciftler
 
 
 def sahne_cs(plan: dict, model: dict | None = None) -> str:
@@ -288,7 +303,10 @@ def sahne_cs(plan: dict, model: dict | None = None) -> str:
                  + (" { " + ", ".join(ek) + " }" if ek else "") + ",")
     fon = plan.get("fon") or {}
     L += ["        };", "", "        /// <summary>\"start\" ya da \"goster_devam\" (STAGE START, SHOW 0.0, CONTINUE).</summary>",
-          f"        public const string Oynatma = {_cs(plan.get('oynatma') or 'start')};"]
+          f"        public const string Oynatma = {_cs(plan.get('oynatma') or 'start')};", "",
+          "        /// <summary>Ust uste binen grafik ciftleri: biri verilirken oburu ekrandaysa once o alinir.</summary>",
+          "        public static readonly (string A, string B)[] Cakismalar = new (string, string)[] { "
+          + ", ".join(f"({_cs(a)}, {_cs(b)})" for a, b in cakismalar(plan)) + " };"]
     L += ["", "        public static readonly IReadOnlyList<string> FonSecenekleri = new List<string>", "        {"]
     L += [f"            {_cs(x)}," for x in fon.get("secenekler", [])]
     L += ["        };", "", f"        public const string FonVarsayilan = {_cs(fon.get('varsayilan') or '')};", "",

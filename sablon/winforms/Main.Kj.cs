@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace __NS__
 {
-    // viztools-sablon: 11
+    // viztools-sablon: 12
     /// <summary>
     /// KJ blogu: bolum/KJ listeleri (kj_list.json), duzenleme, VER/AL, acil durum, TUMUNU AL.
     ///
@@ -46,6 +46,7 @@ namespace __NS__
         private const int SatirBeklemeMs = 1000;       // satir bazli bantta ust satir ile alt satir arasi
         private const int ResimBeklemeMs = 250;        // resim gonderildikten sonra giris oncesi
         private const int BantAlmaBeklemeMs = 300;     // bandi alan oge icin
+        private const int CakismaBeklemeMs = 500;      // ust uste binen grafik alindiktan sonra, yenisi girmeden once
         private const int TiklamaEngeliMs = 600;       // ayni alana art arda tiklama yutulur
         private readonly Dictionary<string, DateTime> sonVer = new();
         private readonly Dictionary<string, string> resimDosyalari = new(StringComparer.OrdinalIgnoreCase);   // tur kodu -> secilen dosya
@@ -209,6 +210,16 @@ namespace __NS__
                     Baslik("BIRLIKTE: KJ AL (ozel tur ve oge ekranda kalir)"); KjAl();
                     Baslik("BIRLIKTE: TUMUNU AL"); btn_TumunuAl_Click(btn_TumunuAl, EventArgs.Empty);
                 }
+                foreach (var (a, b) in KjTipleri.Cakismalar)
+                {
+                    foreach (var (once, sonra) in new[] { (a, b), (b, a) })
+                    {
+                        d.Add(""); d.Add("-- (ekran temizleniyor) --"); btn_TumunuAl_Click(btn_TumunuAl, EventArgs.Empty); sonVer.Clear();
+                        Baslik("UST USTE " + once + " ekrandayken " + sonra + ": once " + once); await DokumVer(once);
+                        Baslik("UST USTE " + once + " ekrandayken " + sonra + ": sonra " + sonra); await DokumVer(sonra);
+                    }
+                }
+                if (KjTipleri.Cakismalar.Length > 0) { d.Add(""); d.Add("-- (ekran temizleniyor) --"); btn_TumunuAl_Click(btn_TumunuAl, EventArgs.Empty); sonVer.Clear(); }
                 Baslik("EKRAN BOSKEN: KJ AL"); KjAl();
                 Baslik("EKRAN BOSKEN: TUMUNU AL"); btn_TumunuAl_Click(btn_TumunuAl, EventArgs.Empty);
             }
@@ -219,6 +230,20 @@ namespace __NS__
             }
             File.WriteAllLines(VizrtExt.DokumDosyasi, d, new System.Text.UTF8Encoding(false));
             Application.Exit();
+        }
+
+        /// <summary>Dokum senaryosu: kimligi verilen grafigi (bant / ozel:KOD / oge:anahtar) verir.</summary>
+        private async Task DokumVer(string kimlik)
+        {
+            sonVer.Clear();
+            if (kimlik == "bant") await KjVerAsync(KjTipleri.Coz(SeciliBantAnahtari(), cift: false), btn_tek_ver, cift: false, kulakcikla: false);
+            else if (kimlik.StartsWith("ozel:") && KjTipleri.Bul(kimlik.Substring(5)) is { } tip)
+            {
+                if (tip.Kaynak == "isim" && IsimListesi is { } g && g.Rows.Count > 0) { g.ClearSelection(); g.Rows[0].Selected = true; }
+                else if (tip.Kaynak == "kutu" && Kontrol<TextBox>("txt_ozel_", tip.Kod) is { } kutu) kutu.Text = "KUTU 1";
+                await KjVerAsync(tip, OzelButonlari().FirstOrDefault(b => TagEsit(b, tip.Kod)) ?? btn_tek_ver, tip.CiftSatir, kulakcikla: false);
+            }
+            else if (kimlik.StartsWith("oge:") && KjTipleri.OgeBul(kimlik.Substring(4)) is { } oge) await OgeVerAsync(oge);
         }
 
         private static bool TagEsit(Control c, string? deger) =>
@@ -742,6 +767,38 @@ namespace __NS__
             }
         }
 
+        // =====================================================================
+        //  UST USTE BINENLER (kumanda.json: ozeller / ogeler[].cakisir)
+        //  Kimlik: "bant" (alt bant, hangisi olursa), "ozel:KOD", "oge:anahtar". Biri verilirken oburu ekrandaysa
+        //  once o alinir, kisa bir bekleme, sonra yenisi girer.
+        // =====================================================================
+        private bool Ekranda(string kimlik)
+        {
+            if (kimlik == "bant") return yayin.ContainsKey(KjTipleri.BantAlani);
+            if (kimlik.StartsWith("ozel:")) return yayin.Values.Any(d => d.Tip.Kod == kimlik.Substring(5));
+            if (kimlik.StartsWith("oge:")) return yayindakiOgeler.Contains(kimlik.Substring(4));
+            return false;
+        }
+
+        /// <summary>Verilecek grafikle ust uste binen ve ekranda olanlari alir. Bir sey alindiysa true.</summary>
+        private bool CakisanlariAl(string kimlik)
+        {
+            bool alindi = false;
+            foreach (var (a, b) in KjTipleri.Cakismalar)
+            {
+                string? diger = a == kimlik ? b : b == kimlik ? a : null;
+                if (diger == null || !Ekranda(diger)) continue;
+                if (diger == "bant") KjAl();
+                else if (diger.StartsWith("ozel:"))
+                    foreach (var alan in yayin.Where(x => x.Value.Tip.Kod == diger.Substring(5)).Select(x => x.Key).ToList()) AlanAl(alan, komut: true);
+                else OgeAl(diger.Substring(4));
+                Log.Log("ÜST ÜSTE BİNEN ALINDI", diger + "  (verilen: " + kimlik + ")");
+                alindi = true;
+            }
+            if (alindi) YayinDurumunuYaz();
+            return alindi;
+        }
+
         private async Task KjVerAsync(KjTipi? tip, Button buton, bool cift, bool kulakcikla)
         {
             if (VizReji == null || !VizReji.isConnected || kjMesgul) return;
@@ -818,6 +875,9 @@ namespace __NS__
                 }
 
                 SahneyiHazirla();
+
+                // Ust uste binen baska grafik ekrandaysa once o alinir
+                if (CakisanlariAl(bant ? "bant" : "ozel:" + tip.Kod)) await Bekle(CakismaBeklemeMs);
 
                 // Ayni alanda baska tur yayinda. Cikislari ortaksa (tekli <-> ciftli) dogrudan IN; degilse once OUT, bekle.
                 if (onceki != null && onceki.Tip != tip)
@@ -1035,6 +1095,7 @@ namespace __NS__
                 KjAl();
                 await Bekle(BantAlmaBeklemeMs);
             }
+            if (CakisanlariAl("oge:" + oge.Anahtar)) await Bekle(CakismaBeklemeMs);
             FonUygula(oge.Anahtar);
             // Yazi: cok satirli kutudan (satirlar oldugu gibi) ya da hazir secenek listesinden
             string metin = Kontrol<TextBox>("txt_oge_", oge.Anahtar) is { } yazi

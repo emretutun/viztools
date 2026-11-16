@@ -28,6 +28,7 @@ Canli uygulamalara dokunulmaz; bu belge onlarin yerine gecen bilgidir.
 | Kose logosu yazilidir ve istenirse KJ ile birlikte girer | HTSPOR `logo_text`, "Corner Logo" kutusu | `ogeler[].metin`, `kj_ile` |
 | Fotografli telefon: resim secilir, yazidan sonra 250 ms beklenir; dosya adinda bosluk olmaz | HTSPOR `FotoluTel_VER` | `turler[].resim`; panelde GOZAT |
 | Urun yerlestirme: once bant alinir, 10 sn sonra kendiliginden cikar | HTSPOR `btn_urunyerlestirme_Ver` | `ogeler[].bandi_al`, `oto_al_sn` |
+| Ust uste binen grafikler: biri verilirken oburu ekrandaysa once o alinir, 500 ms beklenir, yenisi girer (iki yonlu) | Reji istegi; arayuzde Duzenle > "Ekranda ust uste biniyorsa" | `ozeller[]` / `ogeler[].cakisir = ["bant" \| "ozel:KOD" \| "oge:anahtar"]`; sablon `CakisanlariAl` |
 | Satir bazli bant: ust ve alt satir ayri animasyonla girer; ciftli = ust satir, 1000 ms, alt satir; yazi degisince yalnizca degisen satir kendi yuvalari arasinda doner; ciftliden tekliye: `ALT_KJ_OUT`, 1000 ms, ust satir | HT `TekliKJ_Ver`, `CiftliKJ_Ver`, `CiftliKJ_Degis`, `AltKJ_Al` | `bantlar[].alt_satir`, `alt_cikis`; sablon `SatirliVer`. Analiz ayni yerdeki `UST_x` / `ALT_x` ciftini bant yapar |
 | Yuvasi olmayan isim / telefon yayindayken yeni yazi: OUT, bekleme, yazi, IN | HT `gnz_Isim_degis` 600 ms, `gnz_Telefon_Ver` 250 ms | Sablon `OzelDegisBeklemeMs` (600) |
 | Isim / telefon yazi alani director'un animasyonunda gecmeyebilir; adindan bulunur | HT `ISIMLIK_KJ` + `TITR_KJ`, `TEL_ISIMLIK_KJ` + `TEL_TITR_KJ` | Analiz `_isim_alanlari` |

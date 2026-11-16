@@ -110,6 +110,15 @@ Sonra KJ sahnesi yukluyken listeden eklenecekleri isaretleyip uretin ya da gunce
 - Tuvalin ustundeki **Kelebek penceresi** gorunumu, uygulamadaki KELEBEK penceresini gosterir (listeden bir kelebege
   tiklayinca pencere sayisi ona gore degisir); yalnizca gosterir, duzenlenmez.
 
+## Ust uste binen grafikler
+
+`ozeller[]` / `ogeler[].cakisir`: kimlik listesi (`"bant"`, `"ozel:KOD"`, `"oge:anahtar"`). Uretici bunlari
+`KjTipleri.Cakismalar` ciftlerine cevirir (`uretec.cakismalar`; plandan cikmis kaleme isaret eden cift dusulur).
+Sablonda `CakisanlariAl(kimlik)` her VER'den once calisir: ciftin obur ucu ekrandaysa alir (bant: KJ AL, ozel: alanin
+AL'i, oge: OgeAl), sonra `CakismaBeklemeMs` (500) beklenir. Arayuzde Duzenle sekmesinde "Ekranda ust uste biniyorsa".
+Dokum senaryosu her cift icin iki yonu de oynatir ("UST USTE ..." adimlari). Sahneye ozel kalici olmasi icin
+`ogrenilen\<sahne>.json` icinde `ogeler` / `ozeller` altina `cakisir` yazilabilir.
+
 ## Sorular (arac tahmin etmez, sorar)
 
 Analiz emin olamadigi noktalari `kararlar` listesine yazar (analiz.py icindeki `karar(...)` cagrilari): ana bant,

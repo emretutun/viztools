@@ -139,6 +139,10 @@ Sahneyi sen duzeltme: viztools sahneye yazmaz.
   `turler[]`: `ayirac` (unvan bosken gizlenen container), `resim: {container, varsayilan}` (fotografli grafik, GOZAT).
   `ogeler[]`: `metin: {container, secenekler[]}` (yazili logo), `kj_ile` (KJ ile birlikte ver kutusu),
   `oto_al_sn`, `bandi_al`, `gorunur[]`.
+- `ozeller[].cakisir` / `ogeler[].cakisir`: ekranda ust uste binen grafikler, kimlik listesi: `"bant"` (alt bant, hangisi
+  olursa), `"ozel:KOD"`, `"oge:anahtar"`. Biri verilirken oburu ekrandaysa once o alinir, sonra yenisi girer; iki
+  yonludur, bir tarafa yazmak yeter. Kullanici "X ile Y ust uste biniyor" derse buraya yaz (ya da arayuzde Duzenle
+  sekmesindeki "Ekranda ust uste biniyorsa" bolumunu tarif et). Ayni `alan`i paylasan ozel turler zaten birbirini alir.
   `fon: {secenekler[], varsayilan, ayarlar[{hedef, tip, yol, degerler}]}`; `hedef` alan ("altbant"), tur kodu ya da
   oge anahtari; `tip` "imageclip" | "image" | "director" (deger START / REVERSE; "*" = diger secenekler).
 - Kullanici "su uygulamaya benzesin" derse o uygulamanin kodunu YALNIZCA oku; FON tablosu, logo yazisi, kisayollar,

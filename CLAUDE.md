@@ -5,7 +5,9 @@ Is akisi, kavramlar ve kurallar: `skill/vizrt-reji/SKILL.md` (kur.bat bunu kulla
 Claude klasorune de kurar). Insan icin anlatim: `DEVIR.md`.
 
 Canli uygulamalardan ogrenilen reji ve kelebek kurallari: `REJI_KALIPLARI.md`. Sahneye ozel ogrenilmis ayarlar
-(FON, logo yazisi): `ogrenilen\<sahne adi>.json`; analiz kendiliginden uygular.
+(FON, logo yazisi) ve rejinin sorulara verdigi yanitlar (`yanitlar`): `ogrenilen\<sahne adi>.json`; analiz kendiliginden uygular.
+Analizin tahmin yuruttugu noktalar `kararlar` listesindedir: tahmini sessizce kabul etme, kullaniciya sor ve yaniti
+`vizapp.py --yanit KIMLIK=DEGER` ile kaydet.
 
 Kullanici "X sahnesinin reji uygulamasini yap" ya da "sahne degisti, guncelle" derse
 SKILL.md'deki akisi izle. Skill kurulu degilse once `python kur.py` calistirmasini oner.

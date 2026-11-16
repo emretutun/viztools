@@ -108,6 +108,17 @@ Sonra KJ sahnesi yukluyken listeden eklenecekleri isaretleyip uretin ya da gunce
 - Tuvalin ustundeki **Kelebek penceresi** gorunumu, uygulamadaki KELEBEK penceresini gosterir (listeden bir kelebege
   tiklayinca pencere sayisi ona gore degisir); yalnizca gosterir, duzenlenmez.
 
+## Sorular (arac tahmin etmez, sorar)
+
+Analiz emin olamadigi noktalari `kararlar` listesine yazar (analiz.py icindeki `karar(...)` cagrilari): ana bant,
+yazisiz grafigin turu (ayri buton / kulakcik / kullanilmiyor), tek basina iki satirli grafik (bant / ayri grafik),
+tek satirlik grafigin yazi kaynagi, ayni bant icin birden fazla aday. Arayuzde "Sorular" sekmesinde secenekli kart
+olarak gorunur; komut satirinda `vizapp.py --yanit KIMLIK=DEGER`.
+
+Yanit `ogrenilen\<sahne adi>.json` icindeki `yanitlar`a yazilir (`yanit_kaydet`) ve o sahnenin her analizinde
+uygulanir. Yeni bir tahmin noktasi eklerken sessiz bir `if` yerine `karar(kimlik, konu, soru, secenekler, tahmin)`
+kullan: tahmin ayni kalir, reji duzeltebilir, yanit saklanir.
+
 ## Engine'siz dogrulama (dokum)
 
 Aracta yapilan bir degisiklik, calisan bir sahnenin uygulamasini bozdu mu? Engine acmadan gorulur:

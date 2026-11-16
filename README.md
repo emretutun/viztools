@@ -69,6 +69,21 @@ Elle verilen konumlar ve yazılar plana (`kumanda.json`: `yerlesim`, `yazilar`) 
 uygulamayı bu değerlerle yazar ve uygulama güncellenirken geri yüklenir. Yalnızca sağdaki KUMANDA
 paneli düzenlenir; KJ listesi, bölümler ve üst çubuk sabittir. Kelebek penceresi yalnızca gösterilir.
 
+### Sorular: araç tahmin etmez, sorar
+
+Sahneden kesin okunamayan noktalarda araç bir tahmin yürütür ve bunu **Sorular** sekmesinde seçenekli bir soru olarak
+gösterir (yeni uygulamada sekme kendiliğinden açılır):
+
+- Ana (NORMAL) bant hangisi?
+- Yazısı olmayan grafik ayrı VER / AL butonu mu, kulakçık mı, kullanılmıyor mu?
+- Tek başına duran iki satırlı grafik alt bant mı, kendi butonu olan ayrı grafik mi?
+- Tek satırlık grafiğin yazısı nereden verilsin: KJ listesi, kendi kutusu, İSİMLER listesi?
+- Aynı bant için birden fazla aday varsa hangisi?
+
+Tahmin doğruysa işaretli seçeneğe, değilse doğrusuna tıklayın. Yanıt `ogrenilen\<sahne adı>.json` dosyasına yazılır;
+panel hemen yenilenir ve sahne yeniden tarandığında aynı soru bir daha sorulmaz. "Yanıtı sil" ile tahmine dönülür.
+Komut satırında aynı iş: `python vizapp.py ... --yanit ana_bant=KJ_TEK oge:CORNER=kulakcik`.
+
 ### Sahne değişince
 
 Sahneyi yeniden tarayın, **Reji uygulaması** sekmesinde **Mevcut uygulamayı güncelle**'yi seçin.

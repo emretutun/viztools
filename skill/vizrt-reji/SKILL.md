@@ -78,6 +78,23 @@ python "__VIZTOOLS__\vizapp.py" --hedef "<uygulama klasoru>" --guncelle
 - Kod degisikligi istenirse: uretilen dosyalara degil, `Main.Kj.cs` / `Main.cs`'e elle yaz.
   `KjTipleri.Sahne.cs` ve `VizScenes\` her guncellemede yeniden yazilir.
 
+## Tahminler: sor, yaniti sakla
+
+Analiz emin olamadigi her noktayi `kararlar` listesine yazar (analiz raporunda "Kararlar", vizapp ciktisinda
+"TAHMINLER"): ana bant hangisi, yazisiz grafik ayri buton mu kulakcik mi kullanilmiyor mu, tek basina iki satirli
+grafik bant mi ayri grafik mi, tek satirlik grafigin yazisi nereden gelir, ayni bant icin birden fazla aday.
+Her kararin kimligi (`ana_bant`, `oge:CORNER`, `tur:AZ_SONRA`, `kaynak:ROLL`, `bant_tek:SARI`), secenekleri ve
+aracin tahmini vardir.
+
+- Tahmini sessizce kabul etme. Yanitlanmamis kararlari kullaniciya sor (kisa, secenekli); kullanici "bilmiyorum"
+  derse tahmin kalir.
+- Yaniti plana elle yazma; `python vizapp.py ... --yanit KIMLIK=DEGER [KIMLIK=DEGER ...]` ile kaydet. Yanit
+  `ogrenilen\<sahne adi>.json` icindeki `yanitlar`a yazilir ve o sahnenin her analizinde uygulanir (sahne yeniden
+  taransa da sorulmaz). `KIMLIK=` yaniti siler.
+- Arayuzde ayni sorular "Sorular" sekmesindedir; kullanici orada da yanitlayabilir.
+- Yanit uygulamanin gonderdigi komutlari degistirebilir: sahne dogrulamadaysa `python dogrula.py` FARK VAR der;
+  farki oku, beklenen buysa `--onayla`.
+
 ## Reji kavramlari (analiz bunlari cikarir; sen dogrularsin)
 
 - **BANT**: KJ'nin govdesi. Ayni anda bir tane secilir (NORMAL, YAS, SON DAKIKA, AZ SONRA, DSF...).

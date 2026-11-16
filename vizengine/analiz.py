@@ -157,6 +157,17 @@ def analiz_et(model: dict) -> dict:
                                  [g] + alt + [kardes_out] + ([kardes_anim] if kardes_anim else []), []))
 
     gruplar, sorular = [], []
+    yanit = yanitlar(model["scene"]["name"])
+    kararlar = []
+
+    def karar(kimlik, konu, soru, secenekler, tahmin):
+        """Analizin tahmin yuruttugu nokta: rejinin yaniti (ogrenilen\\<sahne>.json, "yanitlar") varsa o, yoksa tahmin."""
+        degerler = [d for d, _ in secenekler]
+        deger = yanit.get(kimlik) if yanit.get(kimlik) in degerler else tahmin
+        kararlar.append({"id": kimlik, "konu": konu, "soru": soru, "tahmin": tahmin, "secili": deger,
+                         "yanitlandi": yanit.get(kimlik) in degerler,
+                         "secenekler": [{"deger": d, "etiket": e} for d, e in secenekler]})
+        return deger
     for grup_adi, g, giris, cikis, kapsam, cocuk in adaylar_grup:
         # grubun animasyon uyguladigi container adlari
         anim_adlari = []
@@ -392,10 +403,15 @@ def analiz_et(model: dict) -> dict:
         tekli = [t for t in liste if t["alt"] is None]
         ciftli = [t for t in liste if t["alt"] is not None]
         if tekli and ciftli:
+            secim = {}
+            for satir, adaylar_, soz in (("tek", tekli, "TEKLİ"), ("cift", ciftli, "ÇİFTLİ")):
+                secim[satir] = adaylar_[0]["kod"]
+                if len(adaylar_) > 1:
+                    secim[satir] = karar(f"bant_{satir}:{anahtar}", (_etiket(anahtar) if anahtar else "NORMAL") + " bandı",
+                                         f"Bu bandın {soz} grafiği hangisi? Sahnede birden fazla aday var.",
+                                         [(t["kod"], t["kod"]) for t in adaylar_], adaylar_[0]["kod"])
             bantlar.append({"anahtar": anahtar, "etiket": _etiket(anahtar) if anahtar else "NORMAL",
-                            "tek": tekli[0]["kod"], "cift": ciftli[0]["kod"]})
-            for fazla in tekli[1:] + ciftli[1:]:
-                sorular.append(f"{fazla['kod']}: '{anahtar or 'NORMAL'}' bandinda birden fazla aday var; hangisi kullanilacak?")
+                            "tek": secim["tek"], "cift": secim["cift"]})
         elif ciftli:
             yalniz_ciftli += ciftli
         else:
@@ -407,7 +423,12 @@ def analiz_et(model: dict) -> dict:
     normal_yeri = next((t["ust_yol"] for t in turler if normal and t["kod"] == normal["tek"]), None)
     for t in yalniz_ciftli:
         isim_gibi = t.get("fotolu") or re.search(r"ISIM|TELEFON|(^|_)TEL(_|$)|KONUK", t["kod"].upper())   # isim + unvan: bant degil
-        if not isim_gibi and (normal_yeri is None or t["ust_yol"] == normal_yeri):
+        bant_mi = not isim_gibi and (normal_yeri is None or t["ust_yol"] == normal_yeri)
+        if not isim_gibi and normal is not None:   # tek bant oysa soru yok: o ana banttir
+            bant_mi = karar(f"tur:{t['kod']}", t["etiket"], "İki satırlı bu grafik bir alt bant mı, yoksa kendi butonu olan ayrı bir grafik mi?",
+                            [("bant", "Alt bant (TEKLİ / ÇİFTLİ ile verilir)"), ("ozel", "Ayrı grafik (kendi VER / AL butonu)")],
+                            "bant" if bant_mi else "ozel") == "bant"
+        if bant_mi:
             # Adi yalnizca TEK / CIFT / KJ'den olusan bant (KJ_TEK) ana banttir; ana bant zaten varsa kendi koduyla ayri bant olur
             anahtar_ = _anahtar(ad(t))
             if anahtar_ == "" and any(b["anahtar"] == "" for b in bantlar):
@@ -417,6 +438,17 @@ def analiz_et(model: dict) -> dict:
             ozeller.append({"kod": t["kod"], "etiket": t["etiket"] + " VER"})
     # NORMAL bant basa
     bantlar.sort(key=lambda b: (b["anahtar"] != "", b["etiket"]))
+    if len(bantlar) > 1:
+        eski_ana = next((b for b in bantlar if b["anahtar"] == ""), None)
+        secilen = karar("ana_bant", "Ana bant", "Her zaman kullanılan ana (NORMAL) bant hangisi? Program açılınca bu seçili gelir.",
+                        [(b["tek"], f"{b['etiket']}  ({b['tek']})") for b in bantlar], (eski_ana or bantlar[0])["tek"])
+        yeni_ana = next(b for b in bantlar if b["tek"] == secilen)
+        if yeni_ana is not eski_ana:
+            if eski_ana:
+                eski_ana["anahtar"] = _anahtar(eski_ana["tek"]) or eski_ana["tek"]
+                eski_ana["etiket"] = _etiket(eski_ana["anahtar"])
+            yeni_ana["anahtar"], yeni_ana["etiket"] = "", "NORMAL"
+            bantlar.sort(key=lambda b: (b["anahtar"] != "", b["etiket"]))
     if not any(b["anahtar"] == "" for b in bantlar):
         sorular.append("Ana KJ bandını bulamadım. Sağdaki listede BANT bölümünde, her zaman kullandığınız "
                        "normal bandın satırındaki \"ana bant\" seçeneğini işaretleyin.")
@@ -454,16 +486,20 @@ def analiz_et(model: dict) -> dict:
             if bagli and not bagli.get("kulakcik"):
                 bagli["kulakcik"] = _anahtar(o["kod"]) or o["kod"]
 
+    bagli_kulakciklar = {b.get("kulakcik") for b in bantlar}
+    for o in gruplar:
+        if o["sinif"] not in ("oge", "kulakcik") or o.get("bantla") or (_anahtar(o["kod"]) or o["kod"]) in bagli_kulakciklar:
+            continue   # banda bagli olanlar belli: soru yok
+        o["sinif"] = karar(f"oge:{o['kod']}", o["etiket"], "Yazısı olmayan bu grafik nasıl kullanılıyor?",
+                           [("oge", "Ayrı VER / AL butonu"), ("kulakcik", "Kulakçık: bantla birlikte girer çıkar"),
+                            ("kullanilmaz", "Kullanılmıyor, buton koyma")], o["sinif"])
+
     kulakciklar = [{"anahtar": _anahtar(k["kod"]) or k["kod"], "etiket": _etiket(_anahtar(k["kod"]) or k["kod"]).replace("4 5G", "4.5G"),
                     "giris": k["giris"], "cikis": k["cikis"]}
                    for k in gruplar if k["sinif"] == "kulakcik"]
     ogeler = [dict({"anahtar": o["kod"].lower(), "etiket": o["etiket"], "giris": o["giris"], "cikis": o["cikis"]},
                    **({"bantla": True} if o.get("bantla") else {}))
               for o in gruplar if o["sinif"] == "oge"]
-    if ogeler:
-        sorular.append("Yazısı olmayan grafikler (" + ", ".join(o["etiket"] for o in ogeler) + ") için ayrı VER ve AL butonu konuyor. "
-                       "Böyle kalabilir. Bunlardan biri KJ ile birlikte girip çıkıyorsa (4.5G, SKYPE gibi bir kulakçıksa) "
-                       "listede sağındaki seçimi \"kulakçık\" yapın.")
     if not detay_var:
         sorular.insert(0, "Tarama --details olmadan yapilmis: metin ve gorunurluk bilgisi yok, siniflandirma eksik olur. "
                           "vizscan.py --details ile yeniden tarayin.")
@@ -550,6 +586,14 @@ def analiz_et(model: dict) -> dict:
                     if "F4" not in [x.get("al_tus") for x in ozeller]:
                         o["al_tus"] = "F4"
                     break
+    for o in ozeller:
+        if "kaynak" in o or tur_by_kod[o["kod"]]["alt"] is not None:
+            continue   # adindan belli olanlar (isim, telefon, lokasyon ...) ve iki satirlilar sorulmaz
+        secim = karar(f"kaynak:{o['kod']}", o["etiket"].removesuffix(" VER"), "Bu grafiğin yazısı nereden verilsin?",
+                      [("liste", "KJ listesinde seçili satırdan"), ("kutu", "Butonun üstündeki kendi yazı kutusundan"),
+                       ("isim", "İSİMLER listesinden")], "liste")
+        if secim != "liste":
+            o["kaynak"] = secim
     for t in turler:
         if t.get("fotolu") and resim_bul(t):
             sorular.append(f"{t['etiket']}: fotoğraflı grafik. Butonunun üstüne GÖZAT konur; seçilen resim yazıyla birlikte gönderilir. "
@@ -583,6 +627,7 @@ def analiz_et(model: dict) -> dict:
         "ozeller": ozeller,
         "ogeler": ogeler,
         "sorular": sorular,
+        "kararlar": kararlar,
         "_gruplar": gruplar,
     }
     if dir_kalip:   # bu sahnelerde animasyon basa sarilip devam ettirilir (STAGE START, SHOW 0.0, CONTINUE)
@@ -594,18 +639,56 @@ def analiz_et(model: dict) -> dict:
 OGRENILEN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ogrenilen")
 
 
+def _ogrenilen_oku(sahne: str) -> dict:
+    yol = os.path.join(OGRENILEN, sahne + ".json")
+    if not os.path.exists(yol):
+        return {}
+    with open(yol, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def yanitlar(sahne: str) -> dict:
+    """Rejinin bu sahne icin verdigi yanitlar: {karar kimligi: deger}."""
+    return _ogrenilen_oku(sahne).get("yanitlar") or {}
+
+
+def yanit_kaydet(sahne: str, kimlik: str, deger) -> None:
+    """Yaniti sahnenin dosyasina yazar (deger None: yanit silinir, arac yeniden tahmin eder)."""
+    o = _ogrenilen_oku(sahne)
+    y = dict(o.get("yanitlar") or {})
+    if deger is None:
+        y.pop(kimlik, None)
+    else:
+        y[kimlik] = deger
+    if y:
+        o["yanitlar"] = y
+    else:
+        o.pop("yanitlar", None)
+    yol = os.path.join(OGRENILEN, sahne + ".json")
+    if not o:
+        if os.path.exists(yol):
+            os.remove(yol)
+        return
+    os.makedirs(OGRENILEN, exist_ok=True)
+    with open(yol, "w", encoding="utf-8") as f:
+        json.dump(o, f, ensure_ascii=False, indent=2)
+
+
 def ogrenileni_uygula(an: dict) -> None:
     """
     Sahneden okunamayan, canli uygulamadan ogrenilmis ayarlari analize isler: ogrenilen/<sahne adi>.json.
     Bicim: {"fon": {...}, "turler" | "ozeller" | "ogeler" | "bantlar": {anahtar: {alan: deger | null (sil)}},
             "cikar": {grup: [anahtar]}, "ekle": {grup: [kalem]}}
     """
-    yol = os.path.join(OGRENILEN, an["sahne"] + ".json")
-    if not os.path.exists(yol):
+    o = {k: v for k, v in _ogrenilen_oku(an["sahne"]).items() if k not in ("yanitlar", "aciklama")}
+    if not o:
         return
     an["_ogrenilen_var"] = True   # buton adlari canli panelden: plan onarilirken eski etiketler bunlarin onune gecmez
-    with open(yol, encoding="utf-8") as f:
-        o = json.load(f)
+    # ogrenilen ayarin zaten belirledigi grafikler sorulmaz
+    belli = {k.lower() for g in ("ogeler", "kulakciklar", "ozeller", "turler") for k in list(o.get(g, {})) + list(o.get("cikar", {}).get(g, []))}
+    belli |= {x.get("anahtar", x.get("kod", "")).lower() for g in ("ogeler", "kulakciklar", "ozeller") for x in o.get("ekle", {}).get(g, [])}
+    an["kararlar"] = [k for k in an["kararlar"] if k["yanitlandi"] or k["id"].split(":", 1)[-1].lower() not in belli
+                      or k["id"].split(":")[0] not in ("oge", "kaynak", "tur")]
     for grup, anahtar in (("turler", "kod"), ("ozeller", "kod"), ("ogeler", "anahtar"), ("bantlar", "anahtar"), ("kulakciklar", "anahtar")):
         cikar = set(o.get("cikar", {}).get(grup, []))
         an[grup] = [x for x in an[grup] if x[anahtar] not in cikar]
@@ -641,6 +724,11 @@ def rapor(a: dict) -> str:
     L += [f"- {o['etiket']}: `{o['giris']}`" for o in a["ogeler"]] or ["- yok"]
     L += ["", "## Gruplar (ham)", "", "| Grup | Sınıf | Üst | Alt | Örnek metin |", "|---|---|---|---|---|"]
     L += [f"| {g['kod']} | {g['sinif']} | `{g['ust'] or '-'}` | `{g['alt'] or '-'}` | {' / '.join(g['ornek_metin'])} |" for g in a["_gruplar"]]
+    L += ["", "## Kararlar (aracin tahmini; rejiye sorulur, yanit sahneyle saklanir)", ""]
+    for k in a.get("kararlar", []):
+        L.append(f"- `{k['id']}` {k['konu']}: {k['soru']}  " + " | ".join(
+            ("**" + s["etiket"] + "**" if s["deger"] == k["secili"] else s["etiket"]) + f" (`{s['deger']}`)" for s in k["secenekler"])
+            + ("  — reji yanıtladı" if k["yanitlandi"] else "  — tahmin"))
     L += ["", "## Sorular (rejiye sorulacak)", ""]
     L += [f"{i}. {s}" for i, s in enumerate(a["sorular"], 1)] or ["- yok"]
     return "\n".join(L) + "\n"

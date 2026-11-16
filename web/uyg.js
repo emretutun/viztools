@@ -16,7 +16,7 @@ async function uygYukle() {
   try {
     const r = await api("/api/uygulama/analiz");
     UYG.sahneDamga = MODEL.scene.scanned_at;
-    UYG.sorular = r.sorular; UYG.uygulamalar = r.uygulamalar; UYG.repos = r.repos; UYG.analizListe = r.liste;
+    UYG.sorular = r.sorular; UYG.kararlar = r.kararlar || []; UYG.uygulamalar = r.uygulamalar; UYG.repos = r.repos; UYG.analizListe = r.liste;
     UYG.sahneAdi = r.sahne_adi;
     UYG.kelebekAday = r.kelebek_adaylari || [];
     UYG.viaDosyalari = r.via_files || [];
@@ -33,6 +33,55 @@ async function uygYukle() {
     const eslesen = r.uygulamalar.find(u => u.sahne_adi === r.sahne_adi || u.sahne_adi.split("_V")[0] === r.sahne_adi.split("_V")[0]);
     if (eslesen) sel.value = eslesen.hedef;
     await modDegistir(UYG.mod);
+    if (UYG.mod === "yeni" && UYG.kararlar.some(k => !k.yanitlandi)) yanSec("not");   // arac tahmin yuruttu: once sor
+  } catch (e) { toast(e.message, true); }
+}
+
+// ---------------------------------------------------------------- sorular: aracin tahmin yuruttugu noktalar
+function kararCiz() {
+  const kutu = $("#uKararlar"); kutu.innerHTML = "";
+  const kararlar = UYG.mod === "yeni" ? (UYG.kararlar || []) : [];
+  kutu.hidden = !kararlar.length;
+  if (!kararlar.length) return;
+  const acik = kararlar.filter(k => !k.yanitlandi).length;
+  kutu.appendChild(el("div", "muted small", acik
+    ? `Araç ${acik} noktada tahmin yürüttü. Tahmin doğruysa işaretli seçeneğe, değilse doğrusuna tıklayın. Yanıtınız bu sahneyle saklanır; sahneyi yeniden taradığınızda bir daha sorulmaz.`
+    : "Bütün sorular yanıtlandı. Yanıtlar bu sahneyle saklanıyor; sahneyi yeniden taradığınızda da geçerli olur."));
+  kararlar.forEach(k => {
+    const kart = el("div", "karar" + (k.yanitlandi ? " tamam" : ""));
+    const bas = el("div", "karar-b");
+    bas.appendChild(el("b", null, k.konu));
+    bas.appendChild(el("span", "karar-r", k.yanitlandi ? "yanıtladınız" : "tahmin"));
+    kart.appendChild(bas);
+    kart.appendChild(el("div", "karar-s", k.soru));
+    const sec = el("div", "karar-sec");
+    k.secenekler.forEach(s => {
+      const b = el("button", "karar-o" + (s.deger === k.secili ? " secili" : ""), s.etiket);
+      b.type = "button";
+      b.title = s.deger === k.secili && !k.yanitlandi ? "Aracın tahmini. Doğruysa tıklayıp onaylayın." : "";
+      b.onclick = () => yanitVer(k.id, s.deger);
+      sec.appendChild(b);
+    });
+    kart.appendChild(sec);
+    if (k.yanitlandi) {
+      const geri = el("button", "karar-geri", "Yanıtı sil, araç yeniden tahmin etsin");
+      geri.type = "button"; geri.onclick = () => yanitVer(k.id, null);
+      kart.appendChild(geri);
+    }
+    kutu.appendChild(kart);
+  });
+}
+
+async function yanitVer(id, deger) {
+  try {
+    const r = await api("/api/uygulama/yanit", { id, deger });
+    UYG.kararlar = r.kararlar || []; UYG.sorular = r.sorular;
+    const anahtar = (x) => x.grup + "|" + kodMetni(x);
+    const kapali = new Set((UYG.analizListe ? UYG.analizListe.kalemler : []).filter(x => !x.secili).map(anahtar));
+    r.liste.kalemler.forEach(x => { if (kapali.has(anahtar(x))) x.secili = false; });   // elle kapatilan kalemler kapali kalir
+    UYG.analizListe = r.liste;
+    if (UYG.mod === "yeni") { gecmisIzle(); UYG.liste = r.liste; }
+    uygCiz();
   } catch (e) { toast(e.message, true); }
 }
 
@@ -115,11 +164,13 @@ function uygCiz() {
   const so = $("#uSorular");
   if (UYG.sorular.length && UYG.mod === "yeni") {
     so.hidden = false;
-    so.innerHTML = "<strong>Analizin emin olamadığı noktalar</strong><ol>" + UYG.sorular.map(q => `<li>${esc(q)}</li>`).join("") + "</ol>";
+    so.innerHTML = "<strong>Notlar</strong><ol>" + UYG.sorular.map(q => `<li>${esc(q)}</li>`).join("") + "</ol>";
   } else so.hidden = true;
 
-  const notVar = UYG.sorular.length && UYG.mod === "yeni";
-  $("#dSoruOzet").textContent = notVar ? UYG.sorular.length : "";
+  kararCiz();
+  const acikSoru = UYG.mod === "yeni" ? (UYG.kararlar || []).filter(k => !k.yanitlandi).length : 0;
+  const notVar = UYG.mod === "yeni" && (UYG.sorular.length || (UYG.kararlar || []).length);
+  $("#dSoruOzet").textContent = acikSoru || "";
   $("#notBos").hidden = !!notVar;
   $("#dKalemOzet").textContent = UYG.liste ? UYG.liste.kalemler.filter(x => x.secili).length + "/" + UYG.liste.kalemler.length : "";
   const box = $("#uPlan"); box.innerHTML = "";

@@ -126,6 +126,20 @@ mark{background:#fef08a;border-radius:3px;padding:0 1px}
 .sonuc{display:flex;flex-direction:column;gap:8px}
 .soru{flex-direction:column;gap:4px}
 .soru ol{margin:4px 0 0 18px;padding:0}
+#uKararlar{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.karar{border:1px solid #fed7aa;background:var(--warn-bg);border-radius:12px;padding:9px 11px;display:flex;flex-direction:column;gap:6px}
+.karar.tamam{border-color:var(--line,#e5e7eb);background:#fff}
+.karar-b{display:flex;align-items:center;gap:8px;font-size:13px}
+.karar-b b{overflow-wrap:anywhere}
+.karar-r{margin-left:auto;font-size:11px;padding:1px 7px;border-radius:999px;background:#fff;border:1px solid #fed7aa;color:#9a3412;white-space:nowrap}
+.karar.tamam .karar-r{border-color:#bbf7d0;background:#f0fdf4;color:#166534}
+.karar-s{font-size:12.5px;color:var(--muted)}
+.karar-sec{display:flex;flex-direction:column;gap:4px}
+.karar-o{text-align:left;border:1px solid var(--line,#e5e7eb);background:#fff;border-radius:8px;padding:6px 9px;font-size:12.5px;cursor:pointer;color:var(--text);overflow-wrap:anywhere}
+.karar-o:hover{border-color:var(--accent)}
+.karar-o.secili{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:600}
+.karar-o.secili::before{content:"\2713  ";color:var(--accent)}
+.karar-geri{align-self:flex-start;border:0;background:transparent;color:var(--muted);font-size:11.5px;cursor:pointer;padding:0;text-decoration:underline}
 .grp{margin-top:6px}
 .grp-h{display:flex;align-items:baseline;gap:8px;font-weight:700;font-size:13px;letter-spacing:.03em;padding:6px 2px;border-bottom:1px solid var(--line)}
 .grp-h .muted{font-weight:400;letter-spacing:0}

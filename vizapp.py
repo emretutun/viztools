@@ -32,7 +32,7 @@ KOK = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, KOK)
 from vizengine import VizClient, VizCommandBlocked, VizError
 from vizengine.template import build_scene_model, write_outputs
-from vizengine.analiz import analiz_et, rapor
+from vizengine.analiz import analiz_et, rapor, yanit_kaydet
 from vizengine.uygulama import (UretimHatasi, taslak_plan, plan_oku, karsilastir, uygula, plani_tazele, kalici_alanlar, kontrol_farki)
 
 
@@ -71,6 +71,9 @@ def main():
     ap.add_argument("--yeniden-planla", action="store_true",
                     help="guncellemede plani yeni analizden kur (ad/namespace/kelebek korunur, panel yeniden dizilir, elle eklenen kontroller kalir)")
     ap.add_argument("--derleme", action="store_true", help="derlemeyi atla")
+    ap.add_argument("--yanit", nargs="*", metavar="KIMLIK=DEGER", default=[],
+                    help="rejinin yaniti; sahneyle saklanir (ogrenilen\\<sahne>.json). Orn. --yanit ana_bant=KJ_TEK oge:CORNER=kulakcik. "
+                         "KIMLIK= (bos deger) yaniti siler")
     a = ap.parse_args()
     hedef = os.path.abspath(a.hedef)
     plan_yolu = os.path.join(hedef, "kumanda.json")
@@ -97,6 +100,14 @@ def main():
 
         # 2) analiz
         an = analiz_et(model)
+        if a.yanit:
+            for y in a.yanit:
+                kimlik, _, deger = y.partition("=")
+                k = next((x for x in an["kararlar"] if x["id"] == kimlik), None)
+                if k is None or (deger and deger not in [s["deger"] for s in k["secenekler"]]):
+                    raise UretimHatasi(f"--yanit {y}: boyle bir soru ya da secenek yok. Gecerli olanlar analiz raporunda (Kararlar).")
+                yanit_kaydet(model["scene"]["name"], kimlik, deger or None)
+            an = analiz_et(model)
         rapor_yolu = os.path.join(os.path.dirname(jp), f"{os.path.splitext(os.path.basename(jp))[0]}.analiz.md")
         with open(rapor_yolu, "w", encoding="utf-8") as f:
             f.write(rapor(an))
@@ -161,6 +172,13 @@ def main():
         if not ok:
             sys.exit(2)
 
+        acik = [k for k in an.get("kararlar", []) if not k["yanitlandi"]]
+        if acik and (not a.guncelle or a.yeniden_planla):
+            print("\nTAHMINLER (rejiye sorun; yanit --yanit KIMLIK=DEGER ile sahneyle saklanir, sonra ayni komutu --guncelle --yeniden-planla ile calistirin):")
+            for k in acik:
+                print(f"  {k['id']}  ·  {k['konu']}: {k['soru']}")
+                for s in k["secenekler"]:
+                    print(f"      {'>' if s['deger'] == k['secili'] else ' '} {s['deger']}  =  {s['etiket']}")
         if an["sorular"] and (not a.guncelle or a.yeniden_planla):
             print("\nSORULAR (rejiyle netlestirin, kumanda.json'u duzeltin, sonra vizuret.py --guncelle --arayuz):")
             for i, q in enumerate(an["sorular"], 1):

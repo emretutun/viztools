@@ -21,7 +21,7 @@ from vizengine import VizClient, VizCommandBlocked, VizError
 from vizengine.template import build_scene_model, write_outputs, render_markdown
 from vizengine.via import read_via, list_scenes, ViaError
 from vizengine.gen_csharp import write_csharp
-from vizengine.analiz import analiz_et, rapor as analiz_raporu
+from vizengine.analiz import analiz_et, yanit_kaydet, rapor as analiz_raporu
 from vizengine import uygulama as U
 from vizengine.kelebek import adaylar as kelebek_adaylari, via_ice_al as kelebek_via_ice_al
 
@@ -283,6 +283,7 @@ class Handler(BaseHTTPRequestHandler):
                 "kelebek_adaylari": [k for k in kelebek_adaylari() if k["anahtar"] != ad],
                 "via_files": _via_files(),
                 "sorular": an["sorular"],
+                "kararlar": an.get("kararlar", []),
                 "uygulamalar": U.mevcut_uygulamalar(),
                 "repos": U.REPOS})
         if u.path == "/api/uygulama/durum":
@@ -325,6 +326,24 @@ class Handler(BaseHTTPRequestHandler):
             _finish(model, "via")
             _remember(path, scene)
             return self._json({"ok": True, "scene": model["scene"]})
+        if u.path == "/api/uygulama/yanit":   # rejinin yaniti sahneyle saklanir (ogrenilen\<sahne>.json), analiz yenilenir
+            with _lock:
+                m, an = STATE["model"], STATE.get("analiz") or {}
+            if not m:
+                return self._json({"error": "sahne yuklu degil"}, 400)
+            k = next((x for x in an.get("kararlar", []) if x["id"] == data.get("id")), None)
+            deger = data.get("deger")
+            if k is None or (deger is not None and deger not in [s["deger"] for s in k["secenekler"]]):
+                return self._json({"error": "bu soru ya da secenek artik yok; sahneyi yeniden yukleyin"}, 400)
+            yanit_kaydet(m["scene"]["name"], k["id"], deger)
+            an = analiz_et(m)
+            with _lock:
+                STATE["analiz"] = an
+                ap = STATE["paths"].get("analiz")
+            if ap:
+                with open(ap, "w", encoding="utf-8") as f:
+                    f.write(analiz_raporu(an))
+            return self._json({"liste": U.kalemler(m, an), "sorular": an["sorular"], "kararlar": an.get("kararlar", [])})
         if u.path == "/api/uygulama/hedef":
             return self._json({"hedef": U.varsayilan_hedef(data.get("ad", "")), "namespace": U.namespace_yap(data.get("ad", ""))})
         if u.path == "/api/uygulama/onizleme":   # uygulama uretilmeden panelin yerlesimi

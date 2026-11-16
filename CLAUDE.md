@@ -1,6 +1,7 @@
 # viztools
 
 Viz Engine KJ sahnesinden C# WinForms reji kumanda uygulamasi ureten arac.
+Tasarimci icin sahne adlandirma kurallari: `SAHNE_KURALLARI.md`; sahnenin bunlara uyup uymadigi: `python denetle.py TARAMA.json`.
 Is akisi, kavramlar ve kurallar: `skill/vizrt-reji/SKILL.md` (kur.bat bunu kullanicinin
 Claude klasorune de kurar). Insan icin anlatim: `DEVIR.md`.
 

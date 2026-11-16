@@ -65,6 +65,29 @@ h1{margin:0;font-size:22px;font-weight:700;letter-spacing:-.01em}
 .split{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(320px,.9fr);gap:14px;min-height:0;flex:1}
 .tree,.detail{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:auto;min-height:0}
 .tree{padding:8px}
+.den{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:2px 2px 16px}
+.den-ust{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-radius:12px;padding:12px 14px;border:1px solid var(--line);background:#fff}
+.den-ust.ok{border-color:#bbf7d0;background:#f0fdf4;color:#14532d}
+.den-ust.uyari{border-color:#fed7aa;background:var(--warn-bg);color:#7c2d12}
+.den-ust.hata{border-color:#fecaca;background:#fef2f2;color:#7f1d1d}
+.den-ust b{font-size:15px}
+.den-say{margin-left:auto;font-size:12.5px;white-space:nowrap}
+.den-tan{border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px 14px;display:flex;flex-direction:column;gap:6px}
+.den-h{font-weight:600;font-size:13px;margin-top:4px}
+.den-satir{display:flex;gap:10px;align-items:flex-start;font-size:12.5px}
+.den-ad{width:150px;flex:none;color:var(--muted);padding-top:5px}
+.den-chips{display:flex;flex-wrap:wrap;gap:5px;min-width:0}
+.den-chips .chip{padding:3px 9px;color:var(--text);overflow-wrap:anywhere}
+.den-chips .chip.bos{color:var(--muted)}
+.den-b{border:1px solid var(--line);border-left-width:4px;border-radius:10px;background:#fff;padding:9px 12px;font-size:13px;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
+.den-b.hata{border-left-color:var(--err)}
+.den-b.uyari{border-left-color:var(--warn)}
+.den-b.bilgi{border-left-color:#94a3b8}
+.den-c{color:var(--muted);font-size:12.5px}
+.den-c span{font-weight:600;color:var(--text)}
+.count.kotu{background:#fee2e2;color:var(--err)}
+.count.orta{background:var(--warn-bg);color:var(--warn)}
+.count.iyi{background:#dcfce7;color:var(--ok)}
 .empty{height:100%;display:grid;place-items:center;text-align:center;color:var(--muted);padding:40px}
 
 /* agac */

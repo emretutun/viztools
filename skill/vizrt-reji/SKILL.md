@@ -95,6 +95,13 @@ aracin tahmini vardir.
 - Yanit uygulamanin gonderdigi komutlari degistirebilir: sahne dogrulamadaysa `python dogrula.py` FARK VAR der;
   farki oku, beklenen buysa `--onayla`.
 
+## Sahne denetimi
+
+Uygulama uretmeden once `python denetle.py <tarama.json>` calistir (viztools klasorunde). "EKSIK" ise hatalari
+kullaniciya soyle: bunlar sahnede duzeltilmeden uygulama eksik cikar (kapali director, ana bant yok). "TAHMIN VAR"
+ise uyarilari ozetle ve yukaridaki gibi sor. Tasarimci sahneyi duzeltecekse `SAHNE_KURALLARI.md` dosyasini goster.
+Sahneyi sen duzeltme: viztools sahneye yazmaz.
+
 ## Reji kavramlari (analiz bunlari cikarir; sen dogrularsin)
 
 - **BANT**: KJ'nin govdesi. Ayni anda bir tane secilir (NORMAL, YAS, SON DAKIKA, AZ SONRA, DSF...).

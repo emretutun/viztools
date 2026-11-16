@@ -160,11 +160,12 @@ def analiz_et(model: dict) -> dict:
     yanit = yanitlar(model["scene"]["name"])
     kararlar = []
 
-    def karar(kimlik, konu, soru, secenekler, tahmin):
+    def karar(kimlik, konu, soru, secenekler, tahmin, guven="dusuk"):
         """Analizin tahmin yuruttugu nokta: rejinin yaniti (ogrenilen\\<sahne>.json, "yanitlar") varsa o, yoksa tahmin."""
         degerler = [d for d, _ in secenekler]
         deger = yanit.get(kimlik) if yanit.get(kimlik) in degerler else tahmin
-        kararlar.append({"id": kimlik, "konu": konu, "soru": soru, "tahmin": tahmin, "secili": deger,
+        # guven "yuksek": tahmin adlandirma kuralindan (SAHNE_KURALLARI.md) gelir; sahne denetimi bunu uyari saymaz
+        kararlar.append({"id": kimlik, "konu": konu, "soru": soru, "tahmin": tahmin, "secili": deger, "guven": guven,
                          "yanitlandi": yanit.get(kimlik) in degerler,
                          "secenekler": [{"deger": d, "etiket": e} for d, e in secenekler]})
         return deger
@@ -239,6 +240,8 @@ def analiz_et(model: dict) -> dict:
             "diger_alt_director": diger,
             "fotolu": fotolu and bool(metinler),
             "dir_kalip": grup_adi in dir_kalip, "degisim": dir_kalip.get(grup_adi), "gorunur": gorunur,
+            "kapsam": [d["name_path"] for d in kapsam],
+            "tekil_degil": any(kisa.get(m["name_path"], "").startswith("!") for m in metinler),
         })
         if len(metinler) > 2:
             sorular.append(f"{grup_adi}: {len(metinler)} yazı alanı var ({', '.join(m['name'] for m in metinler)}). "
@@ -427,7 +430,7 @@ def analiz_et(model: dict) -> dict:
         if not isim_gibi and normal is not None:   # tek bant oysa soru yok: o ana banttir
             bant_mi = karar(f"tur:{t['kod']}", t["etiket"], "İki satırlı bu grafik bir alt bant mı, yoksa kendi butonu olan ayrı bir grafik mi?",
                             [("bant", "Alt bant (TEKLİ / ÇİFTLİ ile verilir)"), ("ozel", "Ayrı grafik (kendi VER / AL butonu)")],
-                            "bant" if bant_mi else "ozel") == "bant"
+                            "bant" if bant_mi else "ozel", guven="yuksek") == "bant"
         if bant_mi:
             # Adi yalnizca TEK / CIFT / KJ'den olusan bant (KJ_TEK) ana banttir; ana bant zaten varsa kendi koduyla ayri bant olur
             anahtar_ = _anahtar(ad(t))
@@ -441,7 +444,9 @@ def analiz_et(model: dict) -> dict:
     if len(bantlar) > 1:
         eski_ana = next((b for b in bantlar if b["anahtar"] == ""), None)
         secilen = karar("ana_bant", "Ana bant", "Her zaman kullanılan ana (NORMAL) bant hangisi? Program açılınca bu seçili gelir.",
-                        [(b["tek"], f"{b['etiket']}  ({b['tek']})") for b in bantlar], (eski_ana or bantlar[0])["tek"])
+                        [(b["tek"], f"{b['etiket']}  ({b['tek']})") for b in bantlar], (eski_ana or bantlar[0])["tek"],
+                        guven="yuksek" if eski_ana and (_anahtar(eski_ana["tek"]) == "" or re.search(r"HABER|NORMAL|STANDART", eski_ana["tek"].upper())
+                                                        or "STANDART" in next((t["giris"] for t in turler if t["kod"] == eski_ana["tek"]), "").upper()) else "dusuk")
         yeni_ana = next(b for b in bantlar if b["tek"] == secilen)
         if yeni_ana is not eski_ana:
             if eski_ana:
@@ -492,7 +497,7 @@ def analiz_et(model: dict) -> dict:
             continue   # banda bagli olanlar belli: soru yok
         o["sinif"] = karar(f"oge:{o['kod']}", o["etiket"], "Yazısı olmayan bu grafik nasıl kullanılıyor?",
                            [("oge", "Ayrı VER / AL butonu"), ("kulakcik", "Kulakçık: bantla birlikte girer çıkar"),
-                            ("kullanilmaz", "Kullanılmıyor, buton koyma")], o["sinif"])
+                            ("kullanilmaz", "Kullanılmıyor, buton koyma")], o["sinif"], guven="yuksek")
 
     kulakciklar = [{"anahtar": _anahtar(k["kod"]) or k["kod"], "etiket": _etiket(_anahtar(k["kod"]) or k["kod"]).replace("4 5G", "4.5G"),
                     "giris": k["giris"], "cikis": k["cikis"]}

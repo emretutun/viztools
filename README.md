@@ -84,6 +84,18 @@ Tahmin doğruysa işaretli seçeneğe, değilse doğrusuna tıklayın. Yanıt `o
 panel hemen yenilenir ve sahne yeniden tarandığında aynı soru bir daha sorulmaz. "Yanıtı sil" ile tahmine dönülür.
 Komut satırında aynı iş: `python vizapp.py ... --yanit ana_bant=KJ_TEK oge:CORNER=kulakcik`.
 
+### Sahne denetimi (tasarımcı için)
+
+Sahne tarandıktan sonra **Sahne denetimi** sekmesi, sahnenin aracın tanıyacağı şekilde kurulup kurulmadığını gösterir:
+aracın tanıdıkları (bantlar, kulakçıklar, yazılı ve yazısız grafikler) ve düzeltilmesi gerekenler (hata, uyarı, bilgi;
+her birinin yanında çözümü). Sonuç "Hazır", "Çalışır, ama tahmin var" ya da "Eksik" olur.
+
+Kuralların kendisi tasarımcıya verilecek belgededir: `SAHNE_KURALLARI.md` (sekmedeki "Kuralları aç"). Sahne bu
+kurallarla kurulursa araç tahmin yürütmez ve reji Sorular sekmesinde yanıt vermek zorunda kalmaz.
+
+Komut satırından: `python denetle.py scenes\AD\AD.json` ya da `python denetle.py --via sahne.via`. Rapor ayrıca
+taramanın yanına `<AD>.denetim.md` olarak yazılır.
+
 ### Sahne değişince
 
 Sahneyi yeniden tarayın, **Reji uygulaması** sekmesinde **Mevcut uygulamayı güncelle**'yi seçin.

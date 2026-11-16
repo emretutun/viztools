@@ -22,6 +22,7 @@ from vizengine.template import build_scene_model, write_outputs, render_markdown
 from vizengine.via import read_via, list_scenes, ViaError
 from vizengine.gen_csharp import write_csharp
 from vizengine.analiz import analiz_et, yanit_kaydet, rapor as analiz_raporu
+from vizengine.denetim import denetle, rapor_md as denetim_raporu
 from vizengine import uygulama as U
 from vizengine.kelebek import adaylar as kelebek_adaylari, via_ice_al as kelebek_via_ice_al
 
@@ -114,10 +115,14 @@ def _finish(model, source):
     ap = os.path.join(os.path.dirname(jp), os.path.splitext(os.path.basename(jp))[0] + ".analiz.md")
     with open(ap, "w", encoding="utf-8") as f:
         f.write(analiz_raporu(an))
+    dp = os.path.join(os.path.dirname(jp), os.path.splitext(os.path.basename(jp))[0] + ".denetim.md")
+    with open(dp, "w", encoding="utf-8") as f:
+        f.write(denetim_raporu(denetle(model, an)))
     with _lock:
         STATE["model"] = model
         STATE["analiz"] = an
-        STATE["paths"] = {"md": mp, "json": jp, "cs": cp, "dir": os.path.dirname(mp), "analiz": ap}
+        STATE["paths"] = {"md": mp, "json": jp, "cs": cp, "dir": os.path.dirname(mp), "analiz": ap, "denetim": dp,
+                          "kurallar": os.path.join(os.path.dirname(os.path.abspath(__file__)), "SAHNE_KURALLARI.md")}
         STATE["scanning"] = False
         STATE["error"] = None
 
@@ -286,6 +291,17 @@ class Handler(BaseHTTPRequestHandler):
                 "kararlar": an.get("kararlar", []),
                 "uygulamalar": U.mevcut_uygulamalar(),
                 "repos": U.REPOS})
+        if u.path == "/api/denetim":   # tasarimci icin: sahne adlandirma kurallarina uyuyor mu
+            with _lock:
+                m, an = STATE["model"], STATE["analiz"]
+            if not m:
+                return self._json({"error": "sahne yuklu degil"}, 400)
+            d = denetle(m, an)
+            dp = STATE["paths"].get("denetim")
+            if dp:   # sorular yanitlandikca rapor da guncel kalsin
+                with open(dp, "w", encoding="utf-8") as f:
+                    f.write(denetim_raporu(d))
+            return self._json(d)
         if u.path == "/api/uygulama/durum":
             with _lock:
                 return self._json(dict(IS))

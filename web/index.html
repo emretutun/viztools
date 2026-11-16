@@ -81,6 +81,7 @@
       <div class="tabs">
         <button class="tab active" data-tab="dir">Director'lar <span class="count" id="cntDir">0</span></button>
         <button class="tab" data-tab="con">Container'lar <span class="count" id="cntCon">0</span></button>
+        <button class="tab" data-tab="den">Sahne denetimi <span class="count" id="cntDen"></span></button>
         <button class="tab" data-tab="uyg">Reji uygulaması</button>
       </div>
       <input id="search" class="input search tree-only" placeholder="Ara…  (Ctrl+F)">
@@ -95,6 +96,8 @@
         <div class="empty">Soldan bir director ya da container seçin.<br><span class="muted">Satıra tıkla: detay · çift tık: yolu kopyala</span></div>
       </div>
     </div>
+
+    <div class="den" id="den" hidden><div class="empty">Önce bir sahne yükleyin.</div></div>
 
     <div class="uyg rj" id="uyg" hidden>
       <!-- 1) uretim seridi -->

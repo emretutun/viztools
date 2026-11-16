@@ -97,6 +97,7 @@ async function loadModel() {
   } else w.hidden = true;
   $("#actions").hidden = false;
   $("#cntDir").textContent = MODEL.directors.length; $("#cntCon").textContent = MODEL.containers.length;
+  denetimYukle();
   renderTree(); renderDetail(null);
   UYG.sahneDamga = null; if (!$("#uyg").hidden) uygYukle();
 }
@@ -214,6 +215,56 @@ function chooseScene(scenes, path) {
   });
 }
 
+// ---------------------------------------------------------------- sahne denetimi (tasarimci icin)
+const DEN_SONUC = {
+  hazir: ["ok", "Hazır", "Araç bu sahneyi tahmin yürütmeden tanıyor."],
+  tahminli: ["uyari", "Çalışır, ama tahmin var", "Uygulama üretilir. Uyarılar sahnede düzeltilirse reji soru yanıtlamak zorunda kalmaz."],
+  eksik: ["hata", "Eksik", "Hatalar düzeltilmeden uygulama eksik ya da yanlış çıkar."],
+};
+const DEN_DUZEY = { hata: "Hatalar", uyari: "Uyarılar", bilgi: "Bilgi" };
+
+async function denetimYukle() {
+  const kutu = $("#den");
+  if (!MODEL) { kutu.innerHTML = '<div class="empty">Önce bir sahne yükleyin.</div>'; return; }
+  let d;
+  try { d = await api("/api/denetim"); } catch (e) { kutu.innerHTML = ""; kutu.appendChild(el("div", "empty", e.message)); return; }
+  const sorun = d.sayim.hata + d.sayim.uyari;
+  const say = $("#cntDen"); say.textContent = sorun || "✓"; say.className = "count " + (d.sayim.hata ? "kotu" : sorun ? "orta" : "iyi");
+  kutu.innerHTML = "";
+  const [sinif, baslik, acik] = DEN_SONUC[d.sonuc];
+  const ust = el("div", "den-ust " + sinif);
+  const yazi = el("div"); yazi.appendChild(el("b", null, baslik)); yazi.appendChild(el("div", "small", acik)); ust.appendChild(yazi);
+  ust.appendChild(el("span", "den-say", `${d.sayim.hata} hata · ${d.sayim.uyari} uyarı · ${d.sayim.bilgi} bilgi`));
+  const b1 = el("button", "btn", "Kuralları aç"); b1.onclick = () => api("/api/open?what=kurallar").catch(e => toast(e.message, true)); ust.appendChild(b1);
+  const b2 = el("button", "btn", "Raporu aç"); b2.onclick = () => api("/api/open?what=denetim").catch(e => toast(e.message, true)); ust.appendChild(b2);
+  kutu.appendChild(ust);
+
+  const t = d.taninan, tan = el("div", "den-tan");
+  tan.appendChild(el("div", "den-h", "Aracın bu sahnede tanıdıkları"));
+  const satir = (ad, liste) => { const s = el("div", "den-satir"); s.appendChild(el("span", "den-ad", ad));
+    const c = el("div", "den-chips"); (liste.length ? liste : ["yok"]).forEach(x => c.appendChild(el("span", "chip" + (liste.length ? "" : " bos"), x))); s.appendChild(c); tan.appendChild(s); };
+  satir("Bantlar", t.bantlar.map(b => b.tek === b.cift ? `${b.etiket}  (${b.tek})` : `${b.etiket}  (${b.tek} / ${b.cift})`));
+  satir("Kulakçıklar", t.kulakciklar);
+  satir("Yazılı grafikler", t.ozeller);
+  satir("Yazısız grafikler", t.ogeler);
+  if (t.ayri_buton_olmayan.length) satir("Ayrı butonu olmayanlar", t.ayri_buton_olmayan);
+  kutu.appendChild(tan);
+
+  if (!d.bulgular.length) kutu.appendChild(el("div", "muted", "Düzeltilecek bir şey bulunamadı."));
+  Object.keys(DEN_DUZEY).forEach(duzey => {
+    const liste = d.bulgular.filter(b => b.duzey === duzey);
+    if (!liste.length) return;
+    kutu.appendChild(el("div", "den-h", `${DEN_DUZEY[duzey]} (${liste.length})`));
+    liste.forEach(b => {
+      const k = el("div", "den-b " + duzey);
+      k.appendChild(el("b", null, b.konu));
+      k.appendChild(el("div", null, b.mesaj));
+      if (b.cozum) { const c = el("div", "den-c"); c.appendChild(el("span", null, "Çözüm: ")); c.appendChild(document.createTextNode(b.cozum)); k.appendChild(c); }
+      kutu.appendChild(k);
+    });
+  });
+}
+
 // ---------------------------------------------------------------- olaylar
 $("#btnScan").onclick = async () => { LAYER = $("#layer").value; try { await api("/api/scan", { layer: LAYER, details: $("#details").checked }); refreshStatus(); } catch (e) { toast(e.message, true); } };
 $("#btnVia").onclick = () => loadVia($("#viaPath").value.trim() || $("#viaFile").value);
@@ -221,9 +272,11 @@ $("#viaFile").onchange = () => { if ($("#viaFile").value) $("#viaPath").value = 
 $("#layer").onchange = () => { LAYER = $("#layer").value; if (SEL) renderDetail(SEL); };
 document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
   document.querySelectorAll(".tab").forEach(x => x.classList.remove("active")); t.classList.add("active");
-  const uyg = t.dataset.tab === "uyg";
-  $("#uyg").hidden = !uyg; $("#split").hidden = uyg; document.querySelectorAll(".tree-only").forEach(x => x.hidden = uyg);
+  const uyg = t.dataset.tab === "uyg", den = t.dataset.tab === "den";
+  $("#uyg").hidden = !uyg; $("#den").hidden = !den; $("#split").hidden = uyg || den;
+  document.querySelectorAll(".tree-only").forEach(x => x.hidden = uyg || den);
   if (uyg) { uygYukle(); return; }
+  if (den) { denetimYukle(); return; }
   TAB = t.dataset.tab; SEL = null; renderTree(); renderDetail(null);
 });
 $("#search").oninput = renderTree;

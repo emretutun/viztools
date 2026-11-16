@@ -83,6 +83,8 @@ python vizuret.py --plan <uygulama>\kumanda.json --hedef <uygulama> --guncelle -
 | `sablon\winforms\` | Uygulama sablonu (sahneden bagimsiz kod) |
 | `skill\vizrt-reji\` | Claude'un is akisi ve kurallari |
 | `ogrenilen\` | Sahneye ozel, canli uygulamalardan ogrenilmis ayarlar (FON, logo yazisi); analiz kendiliginden uygular |
+| `SAHNE_KURALLARI.md` | Tasarimci icin sahne adlandirma kurallari |
+| `denetle.py` / `vizengine\denetim.py` | Sahne denetimi: sahne kurallara uyuyor mu |
 | `dogrula.py` / `dogrulama\` | Engine'siz dogrulama: sahne basina tarama kopyasi ve onayli komut dokumu |
 | `scenes\` | Taramalar ve analiz raporlari (makineye ozel) |
 
@@ -118,6 +120,18 @@ olarak gorunur; komut satirinda `vizapp.py --yanit KIMLIK=DEGER`.
 Yanit `ogrenilen\<sahne adi>.json` icindeki `yanitlar`a yazilir (`yanit_kaydet`) ve o sahnenin her analizinde
 uygulanir. Yeni bir tahmin noktasi eklerken sessiz bir `if` yerine `karar(kimlik, konu, soru, secenekler, tahmin)`
 kullan: tahmin ayni kalir, reji duzeltebilir, yanit saklanir.
+
+## Sahne denetimi ve sahne kurallari (tasarimci icin)
+
+`SAHNE_KURALLARI.md`: sahnenin, arac tahmin yurutmeden taniyacagi sekilde nasil adlandirilacagi. Tasarimciya verilir.
+`vizengine\denetim.py` (`denetle`, `rapor_md`): taramayi ve analizi bu kurallara gore denetler; arayuzde "Sahne
+denetimi" sekmesi, komut satirinda `python denetle.py TARAMA.json` (ya da `--via`). Sonuc: hazir / tahminli / eksik.
+
+Uyari sayilanlar: tekil olmayan yazi alani, ikiden fazla yazi alani, cikisi olmayan giris, adina gore yazili ama
+yazi alani bulunamayan grafik, resmi bulunamayan fotolu grafik, ve analizin `guven="dusuk"` isaretledigi kararlar.
+`guven="yuksek"` kararlar adlandirma kuralindan geldigi icin uyari degildir.
+
+analiz.py'ye yeni bir tanima kurali eklenince SAHNE_KURALLARI.md'ye de yaz; yoksa tasarimci kurali bilemez.
 
 ## Engine'siz dogrulama (dokum)
 

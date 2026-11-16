@@ -21,15 +21,22 @@ Sahne degisince ayni uygulamayi gunceller; rejinin kararlari ve elle yapilan ekl
 1. Viz Artist'te sahneyi acin. Stage ve Scene Tree'de tum dallari acin (Expand All), kaydedin.
 2. `viztools.bat`'a cift tiklayin. Tarayicida viztools acilir.
 3. Soldan **Sahneyi tara** (engine acikken), ya da `.via` dosyasi / onceki tarama secin.
-4. **Reji uygulamasi** sekmesine gecin.
-   - Yeni: uygulama adini yazin. Sahnenin Graphic Hub yolu engine'den kendiliginden okunur
+4. **Reji uygulamasi** sekmesine gecin. Ustte uretim seridi, ortada tasarim tuvali, sagda duzenleme paneli vardir.
+   - Yeni: seride uygulama adini yazin. Sahnenin Graphic Hub yolu engine'den kendiliginden okunur
      (yalnizca .via dosyasiyla calisirken elle yazilir).
-   - Sagdaki listede panelde ne cikacagini secin: bantlar, kulakciklar, ozel butonlar, ogeler.
-     Etiketi duzeltebilir, bir kalemi kulakcik / oge (ya da bant / ozel buton) olarak degistirebilirsiniz.
+   - Tuval, uretilecek uygulamanin panelini gosterir. Bir kontrole tiklayin; sagdaki **Duzenle** sekmesinden yazisini,
+     yerini ve boyutunu degistirin, ya da surukleyin / mavi koseden boyutlandirin / cift tiklayip yazisini degistirin.
+   - **Kalemler** sekmesinde panelde ne cikacagini secin: bantlar, kulakciklar, ozel butonlar, ogeler. Bir kalemi
+     kulakcik / oge (ya da bant / ozel buton) olarak degistirebilirsiniz.
+   - Yanlis bir sey yaparsaniz **Geri al** (Ctrl+Z). **Otomatik diz** elle verdiginiz butun konum ve yazilari siler.
    - **Uygulamayi uret ve derle**. Bitince "Visual Studio'da ac".
 5. Sahne degisince: sahneyi yeniden tarayin, **Mevcut uygulamayi guncelle**'yi secin.
-   Planin mevcut kalemleri secili gelir; sahnede yeni cikanlar "sahnede yeni", kalkanlar "sahnede yok"
-   diye isaretlenir. Istediklerinizi secip **Guncelle ve derle**. Elle eklenen kod ve butonlar korunur.
+   Planin kalemleri, elle yerlesim ve yazilar tuvale gelir; sahnede yeni cikanlar Kalemler sekmesinde "sahnede yeni",
+   kalkanlar "sahnede yok" diye isaretlenir. Istediklerinizi secip **Uygulamayi guncelle ve derle**.
+   Elle eklenen kod ve butonlar korunur.
+
+viztools acikken ikinci bir viztools penceresi acilmaz. Kodu guncellendiyse sayfanin ustunde kirmizi uyari cikar:
+siyah pencereyi kapatip `viztools.bat`'i yeniden acin.
 
 ## Kullanim (Claude ile)
 
@@ -71,7 +78,8 @@ python vizuret.py --plan <uygulama>\kumanda.json --hedef <uygulama> --guncelle -
 | `vizengine\analiz.py` | Sahneden bant, kulakcik, ozel tur, oge cikarimi |
 | `vizengine\kelebek.py` | Kelebek sahnesi tanima, arsivden toplu ice alma |
 | `REJI_KALIPLARI.md` | Canli uygulamalardan ogrenilen reji ve kelebek kurallari |
-| `vizengine\uretec.py` | C# uretici |
+| `vizengine\uretec.py` | C# uretici; panel yerlesimi ve arayuzdeki onizlemenin hesabi |
+| `web\` | Arayuz: tarama, tasarimci (`uyg.js`), stil |
 | `sablon\winforms\` | Uygulama sablonu (sahneden bagimsiz kod) |
 | `skill\vizrt-reji\` | Claude'un is akisi ve kurallari |
 | `ogrenilen\` | Sahneye ozel, canli uygulamalardan ogrenilmis ayarlar (FON, logo yazisi); analiz kendiliginden uygular |
@@ -81,7 +89,7 @@ python vizuret.py --plan <uygulama>\kumanda.json --hedef <uygulama> --guncelle -
 
 Kelebekler KJ sahnesinden ayri sahnelerdir ve uygulamada KELEBEK penceresinden, ikinci motorla (GRAFIK-1) verilir.
 viztools Graphic Hub klasorunun icini okuyamaz ("Kelebek klasoru" kutusu yalnizca sahne yolunu kurar); kelebekler
-**Reji uygulamasi** sekmesinde, o kutunun altindan uc yoldan biriyle tanitilir:
+**Reji uygulamasi** sekmesinde, sag paneldeki **Kelebekler** sekmesinden uc yoldan biriyle tanitilir:
 
 1. **Arsivden topluca (10+ sahne icin):** Artist'te kelebek klasorunu tek bir `.via` olarak disa aktarin; Masaustu'ne,
    Indirilenler'e ya da `samples` klasorune koyun. Klasorun Graphic Hub yolunu kutuya yazin, arsivi secip
@@ -96,6 +104,8 @@ Sonra KJ sahnesi yukluyken listeden eklenecekleri isaretleyip uretin ya da gunce
   kaynak suzgeciyle yalnizca o programin kelebeklerini gosterin.
 - Bir kelebek sahnesi degisirse yeniden tarayin (ya da arsivi yeniden alin) ve uygulamayi guncelleyin.
 - Komut satirinda: `python vizapp.py ... --kelebek /YOL/KELEBEK --kelebek-via dosya.via --kelebekler hepsi`.
+- Tuvalin ustundeki **Kelebek penceresi** gorunumu, uygulamadaki KELEBEK penceresini gosterir (listeden bir kelebege
+  tiklayinca pencere sayisi ona gore degisir); yalnizca gosterir, duzenlenmez.
 
 ## Guncellemede plan onarimi
 

@@ -30,11 +30,18 @@ namespace __NS__
         /// Satir bazli bant: bu tur UST satirdir; alt satir ayri bir turdur (AltTur = kodu) ve AltCikis ile alinir.
         /// CIFTLI = ust satir + alt satir. Yazi degisince yalnizca degisen satir kendi yuvalari arasinda doner.
         /// </summary>
+        /// <summary>Degisim (intra) director'u: tur ekrandayken yeni yazi verilince yazi yazilip bu oynatilir (yuva gerekmez).</summary>
+        public string? Degisim { get; init; }
+        /// <summary>VER'den once gorunur yapilan container'lar (gizli yazi grubu gibi).</summary>
+        public IReadOnlyList<string> Gorunur { get; init; } = Array.Empty<string>();
+        /// <summary>Girisle / cikisla birlikte oynatilan ek director'lar (CANLI / YER: yer + canli etiketi).</summary>
+        public IReadOnlyList<string> EkGiris { get; init; } = Array.Empty<string>();
+        public IReadOnlyList<string> EkCikis { get; init; } = Array.Empty<string>();
         public string? AltTur { get; init; }
         public string? AltCikis { get; init; }
 
         /// <summary>AL'da oynatilacak cikislar: turun cikisi ve (farkliysa) yuvalarin kendi cikislari.</summary>
-        public IEnumerable<string> Cikislar => new[] { Cikis }.Concat(Yuvalar.Select(y => y.Cikis)).Distinct();
+        public IEnumerable<string> Cikislar => new[] { Cikis }.Concat(Yuvalar.Select(y => y.Cikis)).Concat(EkCikis).Distinct();
 
         /// <summary>Yuva numarasina (0 = turun kendisi) gore giris ve metin alanlari.</summary>
         public (string Giris, string Ust, string? Alt, string? Ayirac) Yuva(int no) =>
@@ -62,7 +69,7 @@ namespace __NS__
         public const string BantAlani = "altbant";
 
         /// <summary>BANT: secici anahtari ("" = NORMAL) + TEKLI/CIFTLI butonu -> verilecek tur kodu.</summary>
-        public sealed record Varyant(string Anahtar, string Etiket, string Tek, string Cift);
+        public sealed record Varyant(string Anahtar, string Etiket, string Tek, string Cift, string Kulakcik = "");   // Kulakcik: bant secilince kendiliginden secilen kose
 
         /// <summary>KULAKCIK: bandin ustune eklenen grafik; metin yazilmaz, yalnizca IN/OUT oynatilir.</summary>
         public sealed record Kulakcik(string Anahtar, string Etiket, string Giris, string Cikis);
@@ -81,6 +88,11 @@ namespace __NS__
             public int OtoAlSn { get; init; }
             /// <summary>VER'den once ekrandaki bandi alir (bantla ayni yeri kullanan grafik).</summary>
             public bool BandiAl { get; init; }
+            /// <summary>Her bantla birlikte girer, KJ AL ile birlikte cikar (program logosu).</summary>
+            public bool Bantla { get; init; }
+            /// <summary>Ayni gruptaki ogeler panelde tek liste + VER / AL olarak durur (logo listesi).</summary>
+            public string Grup { get; init; } = "";
+            public override string ToString() => Etiket;
         }
 
         /// <summary>

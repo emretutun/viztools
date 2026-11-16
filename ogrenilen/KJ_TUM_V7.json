@@ -1,0 +1,22 @@
+{
+  "aciklama": "Canli NTR Show / Gece Hatti panelinden ogrenildi (yalnizca okunarak).",
+  "ozeller": {
+    "ISIMLIK": {
+      "etiket": "İSİMLİK VER"
+    },
+    "YER_KOSE": {
+      "etiket": "YER VER"
+    }
+  },
+  "ogeler": {
+    "info_isimlik": {
+      "etiket": "KAMERAMAN MUHABİR"
+    },
+    "canli": {
+      "etiket": "CANLI"
+    },
+    "canli_yer_kose": {
+      "etiket": "CANLI / YER"
+    }
+  }
+}

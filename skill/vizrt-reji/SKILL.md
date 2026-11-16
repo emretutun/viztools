@@ -25,9 +25,16 @@ netlestirir, plani (`kumanda.json`) duzeltir ve yeniden uretirsin.
 ## Arayuz
 
 Ayni is `__VIZTOOLS__\viztools.bat` arayuzunun **Reji uygulamasi** sekmesinden de yapilir
-(sahneyi tara, sekmede sec/duzelt, Uret ve derle; sahne degisince Mevcut uygulamayi guncelle).
-Kullanici arayuzu kullaniyorsa ona sekmeyi tarif et; komutlari sen calistiriyorsan asagidaki
-akislari kullan. Ikisi ayni plani (`kumanda.json`) ve ayni ureticiyi kullanir.
+(sahneyi tara; ustteki seride ad; ortadaki tuvalde paneli gor ve duzenle; Uret ve derle; sahne degisince
+Mevcut uygulamayi guncelle). Sag panel: **Duzenle** (secili kontrolun yazisi, konumu, boyutu), **Kalemler**
+(panelde ne cikacagi), **Kelebekler**, **Notlar**. Kullanici arayuzu kullaniyorsa ona sekmeyi tarif et; komutlari
+sen calistiriyorsan asagidaki akislari kullan. Ikisi ayni plani (`kumanda.json`) ve ayni ureticiyi kullanir.
+
+Arayuzde elle verilen konumlar `kumanda.json`'da `yerlesim` ({kontrol adi: {x, y, w, h}}), kalem disi yazilar
+`yazilar` ({kontrol adi: yazi}) olarak durur. Plani elle duzenlerken ya da `--yeniden-planla` ile yeniden kurarken
+bu iki alani SILME; kullanici bir butonun yerinden sikayet ederse once `yerlesim`'de o kontrolun kaydi var mi bak.
+viztools acikken kod degistirdiysen kullaniciya siyah pencereyi kapatip `viztools.bat`'i yeniden acmasini soyle
+(eski pencere eski kodla calisir; sayfada kirmizi uyari cikar).
 
 ## Akis 1: yeni uygulama
 
@@ -118,6 +125,14 @@ python "__VIZTOOLS__\vizapp.py" --hedef "<uygulama klasoru>" --guncelle
   Ayni adli sahne (3LU_SAG_DSF) her programda ayri sahnedir ve alan adlari farklidir (Haberturk `isim_text_1`, Show TV
   `ISIM1`): bir programin taramasini baska programin klasoruyle eslestirme. Tarama yoksa kullaniciya soyle; yalnizca
   kullanici Show TV adlandirmasini (`ISIM1` / `TITLE1` / `isimlik_bg_1`) dogrularsa arayuzdeki "Adiyla ekle" kullanilir.
+- Analiz her gruba buton koymaz (REJI_KALIPLARI.md "Panel sadelestirme"): kose etiketleri KULAKCIK olur ve adi eslesen
+  banda baglanir (`bantlar[].kulakcik`), sosyal medya hesaplari tek AL'i paylasir (`alan: "sosyal"`), kopya / parca gruplar
+  dusurulur, fotografli grafik GOZAT alir. Kullanici "cok fazla buton" derse once analiz raporundaki "ayri buton konmayan
+  gruplar" satirina ve o sahneyi suren canli uygulamaya bak; tahminle birlestirme.
+- Taninan giris / cikis adlandirmalari: `X` + `X_OUT`, `X$IN` + `X$OUT`, `X_IN` + `X_OUT`, `dir_in_X` + `dir_out_X`
+  (+ `dir_intra_X`: ekrandayken yazi degisimi). Sonuncusunda `oynatma: "goster_devam"`, `turler[].degisim`, `gorunur`,
+  `ek_giris` / `ek_cikis`, `ogeler[].bantla`, `ogeler[].grup` kullanilir (REJI_KALIPLARI.md). Kullanici "transition logic"
+  dese de once taramaya bak: Toggle / ControlText eklentisi yoksa bu kaliptir.
 - `surum`: plan surumu. Eski plan guncellenirken cikis/yuva/alan bir kez analizden tazelenir.
 - `bantlar`: `{anahtar ("" = NORMAL), etiket, tek, cift}`; tek/cift = tur kodu.
 - `kulakciklar`: `{anahtar, etiket, giris, cikis}`.

@@ -58,7 +58,7 @@ def _etiket(ad: str) -> str:
     return " ".join(tr.get(p, p) for p in ad.upper().split("_") if p and p != "KJ") or ad
 
 
-def _isim_alanlari(cons: list, director_yolu: str, telefon: bool) -> list:
+def _isim_alanlari(cons: list, director_yolu: str, telefon: bool, fotolu: bool = False) -> list:
     """
     Isim / telefon grafiginin yazi alanlari adindan bulunur (director yazi alanina animasyon uygulamiyorsa):
     ISIMLIK_KJ + TITR_KJ, TEL_ISIMLIK_KJ + TEL_TITR_KJ gibi. Ayni ust grupta, gorunur, adi en sade olan secilir.
@@ -71,15 +71,36 @@ def _isim_alanlari(cons: list, director_yolu: str, telefon: bool) -> list:
             p = [x for x in re.split(r"[_\-]+", c["name"].upper()) if x]
             if "text" not in c or c.get("active") is False or not c["name_path"].startswith(kok):
                 continue
-            if not any(x.startswith(anahtar) for x in p) or {"LINK", "FOTOLU", "FOTO", "HK", "TEK"} & set(p):
+            if not any(x.startswith(anahtar) for x in p) or {"LINK", "HK", "TEK"} & set(p):
                 continue
-            if ("TEL" in p or "TELEFON" in p) != telefon:
+            if bool({"FOTOLU", "FOTO"} & set(p)) != fotolu:   # fotografli grafigin alanlari FOTOLU_... adini tasir
+                continue
+            if not fotolu and ("TEL" in p or "TELEFON" in p) != telefon:
                 continue
             aday.append((len(p), cons.index(c), c))
         return min(aday)[2] if aday else None
 
     isim, titr = sec("ISIM"), sec("TITR")
     return [x for x in (isim, titr) if x] if isim else []
+
+
+def _edt_alani(cons: list, grup: str, gruplar: dict):
+    """
+    dir_in_X kalibinda X'in yazi alani: edt_txt_<ad>. X'in sonundaki "kj" atilir (spikerkj -> spiker). Sirayla: tam ad
+    (edt_txt_spiker), X ile baslayan (whatsapp -> edt_txt_whatsapp_tel), X ile biten (yer -> edt_txt_haber_yer).
+    Baska bir grubun tam adi olan alan o gruba aittir (canli, edt_txt_canli_yer'i almaz).
+    """
+    taban = lambda x: re.sub(r"_?kj$", "", x.lower())
+    alanlar = {c["name"][8:].lower(): c for c in cons if c["name"].lower().startswith("edt_txt_")}
+    sahipli = {taban(x) for x in gruplar} & set(alanlar)
+    b = taban(grup)
+    if b in alanlar:
+        return alanlar[b]
+    for kural in (lambda n: n.startswith(b), lambda n: n.endswith("_" + b)):
+        aday = [n for n in alanlar if kural(n) and n not in sahipli]
+        if len(aday) == 1:
+            return alanlar[aday[0]]
+    return None
 
 
 def analiz_et(model: dict) -> dict:
@@ -94,8 +115,21 @@ def analiz_et(model: dict) -> dict:
 
     # Iki desen: (a) X$IN + X$OUT alt director'lari, (b) kardes director'lar X + X_OUT (HT_SPOR tipi)
     adaylar_grup = []
+    dir_kalip: dict[str, str | None] = {}   # (d) dir_in_X + dir_out_X (+ dir_intra_X: ekrandayken yazi degisimi) -> X: intra yolu
     yol = {d["name_path"]: d for d in dirs}
     for g in dirs:
+        # (d) dir_in_X / dir_out_X / dir_intra_X (Show Haber sahnesi: tek sahne, her grafigin giris / degisim / cikis director'u)
+        md = re.match(r"^dir_in_(.+)$", g["name"], re.I)
+        if md:
+            ust_yol = g["name_path"].rsplit("$", 1)[0]
+            ko = yol.get(f"{ust_yol}$dir_out_{md.group(1)}")
+            if ko:
+                intra = yol.get(f"{ust_yol}$dir_intra_{md.group(1)}")
+                adaylar_grup.append((md.group(1).upper(), g, g, ko, [g, ko] + ([intra] if intra else []), []))
+                dir_kalip[md.group(1).upper()] = intra["name_path"] if intra else None
+                continue
+        if re.match(r"^dir_(in|out|intra)_", g["name"], re.I):
+            continue
         alt = [d for d in dirs if d["name_path"].startswith(g["name_path"] + "$")]
         cocuk = [d for d in alt if d["name_path"].count("$") == g["name_path"].count("$") + 1]
         giris = next((d for d in cocuk if d["name"].upper() in GIRIS_ADLARI), None)
@@ -155,6 +189,24 @@ def analiz_et(model: dict) -> dict:
                     gizli = True
         if not metinler and re.search(r"ISIM|TELEFON|(^|_)TEL(_|$)", grup_adi.upper()) and not re.search(r"FOTO|SONDK", grup_adi.upper()):
             metinler = _isim_alanlari(cons, g["name_path"], telefon=not re.search(r"ISIM", grup_adi.upper()))
+        # Fotografli grafik (fotolu telefon / isim): adinda FOTO gecer ya da animasyonu foto maskesini oynatir.
+        # Kendi VER / AL butonu ve resim secimi (GOZAT) olur; sahnede gizli dursa da kulakcik sayilmaz.
+        fotolu = bool(re.search(r"FOTO|RESIM", grup_adi.upper()) or any("foto" in a.lower() for a in anim_adlari))
+        if fotolu and len(metinler) < 2:
+            bulunan = _isim_alanlari(cons, g["name_path"], telefon=True, fotolu=True)
+            if bulunan:
+                metinler = bulunan
+        if fotolu and metinler:
+            gizli = False
+        # (d) kalibinda yazi alani adindan bulunur: dir_in_spikerkj -> edt_txt_spiker. Animasyonun oynattigi sabit
+        # etiketler (CANLI yazisi gibi) yazi alani degildir.
+        gorunur = []
+        if grup_adi in dir_kalip:
+            yazi = _edt_alani(cons, grup_adi, dir_kalip)
+            metinler, gizli, fotolu = ([yazi] if yazi else []), False, False
+            ust_c = by_path.get(yazi["name_path"].rsplit("$", 1)[0]) if yazi else None
+            if ust_c is not None and re.fullmatch(r"sub_.*_group", ust_c["name"], re.I):
+                gorunur = [ust_c["name_path"]]   # gizli yazi grubu: VER'den once gorunur yapilir
         if re.search(r"URUN_YERLESTIRME", grup_adi.upper()):
             metinler = []   # yazisi sabit etiket: canli uygulamalar yazi gondermeden oynatir
         diger = [d["name"] for d in cocuk if d not in (giris, cikis)]
@@ -174,6 +226,8 @@ def analiz_et(model: dict) -> dict:
             "metin_sayisi": len(metinler),
             "ornek_metin": [tek_satir(m.get("text", ""))[:40] for m in metinler],
             "diger_alt_director": diger,
+            "fotolu": fotolu and bool(metinler),
+            "dir_kalip": grup_adi in dir_kalip, "degisim": dir_kalip.get(grup_adi), "gorunur": gorunur,
         })
         if len(metinler) > 2:
             sorular.append(f"{grup_adi}: {len(metinler)} yazı alanı var ({', '.join(m['name'] for m in metinler)}). "
@@ -230,6 +284,53 @@ def analiz_et(model: dict) -> dict:
     if ortaklar:
         sorular.append("Ortak çıkış bulundu: " + "; ".join(ortaklar) + ". KJ AL bu animasyonu oynatır. Bir şey yapmanız gerekmez.")
 
+    # (d) Degisim (intra) director'u olan turler ayni banttir ve ayni gizli yazi alanini kullanir (kup doner, sahne yaziyi
+    # kendisi kopyalar): yazisi bulunamayanlar ailenin yazi alanini alir.
+    aile = [g for g in gruplar if g.get("degisim")]
+    kaynak_tur = next((g for g in aile if g["ust"]), None)
+    for g in aile:
+        if kaynak_tur and not g["ust"]:
+            g.update({"sinif": "tur", "ust": kaynak_tur["ust"], "alt": None, "metin_sayisi": 1,
+                      "ornek_metin": kaynak_tur["ornek_metin"], "gorunur": kaynak_tur["gorunur"]})
+
+    # ---- sadelestirme: canli panellerde ayri buton OLMAYAN gruplar (REJI_KALIPLARI.md, "Panel sadelestirme") ----
+    PLATFORM = r"INSTAGRAM|TWITTER|X|YOUTUBE|FACEBOOK|WHATSAPP|TIKTOK|TELEGRAM|TELEFON"
+    sade = []
+    girisler = {}
+    for g in gruplar:
+        ust_ad = g["giris"].rsplit("$", 2)[-2] if g["giris"].count("$") >= 2 else ""
+        parcalar = g["kod"].split("_")
+        yari = len(parcalar) // 2
+        # (1) ayni director'u gosteren ikinci grup (TUM_YER_KOSE = YER_KOSE) ve adi iki kez yazilmis duz kopya (YER_KOSE_YER_KOSE)
+        if g["sinif"] in ("tur", "oge") and (g["giris"] in girisler
+                                               or (yari and parcalar[:yari] == parcalar[yari:] and any(x["kod"] == "_".join(parcalar[:yari]) for x in gruplar))):
+            g["sinif"] = "kopya"
+            sade.append(g["kod"])
+            continue
+        girisler.setdefault(g["giris"], g)
+        # (2) sosyal medya hesaplari: SOSYAL_MEDYA grubunun altindaki platformlar
+        if "$SOSYAL_MEDYA$" in g["giris"].upper() + "$" and re.fullmatch(PLATFORM, g["kod"].upper()):
+            g["sosyal"] = True
+    donusumlu = [g for g in gruplar if re.search(r"SOSYAL_MEDYA", g["kod"].upper()) and g["sinif"] == "oge"]
+    for g in gruplar:
+        if g["sinif"] != "oge":
+            continue
+        # (3) yazisi adindan bulunan tek satirlik grafik: instagram_text, x_text, tel_text, yer_text ...
+        if not (g.get("sosyal") and donusumlu):
+            adlar = [g["kod"].lower() + "_text", g["kod"].split("_")[0].lower() + "_text"] + (["tel_text"] if g["kod"].upper().startswith("TELEFON") else [])
+            yazi = next((c for ad_ in adlar for c in con_by_name.get(ad_, []) if "text" in c), None)
+            if yazi:
+                g.update({"sinif": "tur", "ust": kisa.get(yazi["name_path"], "").lstrip("!") or yazi["name_path"], "alt": None,
+                          "metin_sayisi": 1, "ornek_metin": [tek_satir(yazi.get("text", ""))[:40]]})
+                continue
+        # (4) donusumlu sosyal medya grubu varsa tek tek platformlar onun parcasidir; yazisi olmayan platform kullanilmaz
+        if g.get("sosyal"):
+            g["sinif"] = "parca"
+            sade.append(g["kod"])
+    if sade:
+        sorular.append("Ayrı buton konmayan gruplar: " + ", ".join(sade) + ". Bunlar başka bir grafiğin kopyası ya da parçası "
+                       "(canlı panellerde de ayrı butonları yok). Gerekirse listeden elle ekleyin.")
+
     # ---- bant onerisi ----
     ad = lambda t: t.get("ad", t["kod"])
     turler = [t for t in gruplar if t["sinif"] == "tur"]
@@ -237,6 +338,21 @@ def analiz_et(model: dict) -> dict:
     for t in turler:
         gruplu.setdefault(_anahtar(ad(t)), []).append(t)
     bantlar, ozeller, yalniz_ciftli = [], [], []
+
+    # (d) Degisim director'u olan her tur tek satirlik bir banttir; adi HABER / NORMAL olan ana banttir.
+    degisimli = [t for t in turler if t.get("degisim")]
+    if degisimli:
+        ana = next((t for t in degisimli if re.fullmatch(r"(HABER|NORMAL|STANDART|TEK)?_?KJ", t["kod"])), degisimli[0])
+        for t in degisimli:
+            taban = re.sub(r"_?KJ$", "", t["kod"]) or t["kod"]
+            t["etiket"] = _etiket(taban)
+            bantlar.append({"anahtar": "" if t is ana else taban, "etiket": "NORMAL" if t is ana else _etiket(taban),
+                            "tek": t["kod"], "cift": t["kod"]})
+        degisim_kod = {t["kod"] for t in degisimli}
+        for k_ in list(gruplu):
+            gruplu[k_] = [x for x in gruplu[k_] if x["kod"] not in degisim_kod]
+        sorular.append("Bu sahnede her alt bant türünün giriş, değişim ve çıkış animasyonu var (dir_in / dir_intra / dir_out). "
+                       "Bant ekrandayken yeni yazı verilince değişim animasyonu oynar. Bir şey yapmanız gerekmez.")
 
     # Satir bazli bant (NTR HT sahnesi): ust ve alt satir ayri director'la girer (UST_KJ_DEGIS / ALT_KJ_DEGIS),
     # alt satir ayri alinir (ALT_KJ_OUT), ciftli = tekli + alt satir. Ayni yerdeki UST_x / ALT_x cifti tek banttir.
@@ -290,7 +406,7 @@ def analiz_et(model: dict) -> dict:
     normal = next((b for b in bantlar if b["anahtar"] == ""), None)
     normal_yeri = next((t["ust_yol"] for t in turler if normal and t["kod"] == normal["tek"]), None)
     for t in yalniz_ciftli:
-        isim_gibi = re.search(r"ISIM|TELEFON|(^|_)TEL(_|$)|KONUK", t["kod"].upper())   # isim + unvan: bant degil
+        isim_gibi = t.get("fotolu") or re.search(r"ISIM|TELEFON|(^|_)TEL(_|$)|KONUK", t["kod"].upper())   # isim + unvan: bant degil
         if not isim_gibi and (normal_yeri is None or t["ust_yol"] == normal_yeri):
             bantlar.append({"anahtar": _anahtar(ad(t)) or t["kod"], "etiket": t["etiket"], "tek": t["kod"], "cift": t["kod"]})
         else:
@@ -301,10 +417,44 @@ def analiz_et(model: dict) -> dict:
         sorular.append("Ana KJ bandını bulamadım. Sağdaki listede BANT bölümünde, her zaman kullandığınız "
                        "normal bandın satırındaki \"ana bant\" seçeneğini işaretleyin.")
 
+    tur_by_bant = {t["kod"]: t for t in turler if t.get("degisim")}
+    # Kose etiketleri (SICAK, SON DAKIKA KOSE, OZEL HABER, SON DURUM ...) canli panellerde ayri buton degildir: bantla
+    # birlikte girip cikan tek secimli KULAKCIK'tir. Adi bir bandin adiyla eslesen kose o banda baglanir: bant secilince
+    # kendiliginden secilir (Gece Hatti: Son Dakika bandi + Son Dakika Kose).
+    # (d) kalibinda logo, adi eslesen bandin kosesidir (ozelhaberlogo -> ozelhaberkj). Ana bandin logosu (haberlogo) her
+    # bantla birlikte girer ve KJ AL ile birlikte cikar.
+    def _nrm(s):
+        return re.sub(r"(KJ|LOGO)$", "", re.sub(r"[^A-Z0-9]", "", s.upper()))
+    for o in gruplar:
+        if o["sinif"] != "oge" or not o.get("dir_kalip"):
+            continue
+        b = next((b for b in bantlar if tur_by_bant.get(b["tek"]) and _nrm(o["kod"]) == _nrm(b["tek"])), None)
+        if b is None:
+            continue
+        if b["anahtar"] == "":
+            o["bantla"] = True
+        else:
+            o["sinif"] = "kulakcik"
+            b["kulakcik"] = _anahtar(o["kod"]) or o["kod"]
+
+    ETIKET = r"^(KJ_)?(AZ_SONRA|SON_DAKIKA|SON_DURUM|SICAK(_(HABER|GELISME))?|OZEL_HABER|FLAS|BIRAZDAN)(_DSF)?(_\d+)?(_KOSE)?$"
+    bant_anahtarlari = {b["anahtar"]: b for b in bantlar if b["anahtar"]}
+    for o in gruplar:
+        if o["sinif"] != "oge":
+            continue
+        ust_ad = o["giris"].rsplit("$", 2)[-2] if o["giris"].count("$") >= 2 else ""
+        adaylar_ = [re.sub(r"_KOSE$", "", x.upper()) for x in (ust_ad, o["kod"]) if x]
+        bagli = next((bant_anahtarlari[x] for x in adaylar_ if x in bant_anahtarlari), None)
+        if bagli or re.match(ETIKET, o["kod"].upper()):
+            o["sinif"] = "kulakcik"
+            if bagli and not bagli.get("kulakcik"):
+                bagli["kulakcik"] = _anahtar(o["kod"]) or o["kod"]
+
     kulakciklar = [{"anahtar": _anahtar(k["kod"]) or k["kod"], "etiket": _etiket(_anahtar(k["kod"]) or k["kod"]).replace("4 5G", "4.5G"),
                     "giris": k["giris"], "cikis": k["cikis"]}
                    for k in gruplar if k["sinif"] == "kulakcik"]
-    ogeler = [{"anahtar": o["kod"].lower(), "etiket": o["etiket"], "giris": o["giris"], "cikis": o["cikis"]}
+    ogeler = [dict({"anahtar": o["kod"].lower(), "etiket": o["etiket"], "giris": o["giris"], "cikis": o["cikis"]},
+                   **({"bantla": True} if o.get("bantla") else {}))
               for o in gruplar if o["sinif"] == "oge"]
     if ogeler:
         sorular.append("Yazısı olmayan grafikler (" + ", ".join(o["etiket"] for o in ogeler) + ") için ayrı VER ve AL butonu konuyor. "
@@ -326,7 +476,9 @@ def analiz_et(model: dict) -> dict:
         if t["kod"] not in ozel_kodlar:
             return None
         k = t["kod"].upper()
-        return "isimlik" if re.search(r"ISIM|TELEFON|(^|_)TEL(_|$)", k) and "FOTO" not in k else t["kod"].lower()
+        if t.get("sosyal"):
+            return "sosyal"   # hesaplar ayni yeri ve tek AL'i paylasir: biri girerken digeri cikar
+        return "isimlik" if re.search(r"ISIM|TELEFON|(^|_)TEL(_|$)", k) and "FOTO" not in k and not t.get("fotolu") else t["kod"].lower()
 
     # ---- canli uygulamalardan ogrenilen ayrintilar (REJI_KALIPLARI.md) ----
     tam_yol = {v.lstrip("!"): k for k, v in kisa.items() if v}
@@ -342,12 +494,15 @@ def analiz_et(model: dict) -> dict:
 
     def resim_bul(t):
         """Fotografli grafigin resim container'i (adindan): ..._IMAGE_SEC, FOTO, RESIM."""
-        if not re.search(r"FOTO|RESIM", t["kod"].upper()) or not t["ust"]:
+        if not (t.get("fotolu") or re.search(r"FOTO|RESIM", t["kod"].upper())) or not t["ust"]:
             return None
         kok = "$" + tam_yol.get(t["ust"], t["ust"]).split("$")[1] + "$"
         aday = [c for c in cons if c["name_path"].startswith(kok) and "text" not in c
                 and re.search(r"(FOTO|IMAGE|IMG|RESIM)\w*_(SEC|SELECT)$|^(FOTO|RESIM|IMAGE)$", c["name"].upper())]
-        return (kisa.get(aday[0]["name_path"], "").lstrip("!") or aday[0]["name_path"]) if len(aday) == 1 else None
+        if not aday:
+            return None
+        k_ = kisa.get(aday[0]["name_path"], "")   # sag / sol kopyasi varsa ad tekil degildir: tam yol
+        return aday[0]["name_path"] if not k_ or k_.startswith("!") else k_
 
     def tur_kaydi(t):
         k = {"kod": t["kod"], "etiket": t["etiket"], "giris": t["giris"], "cikis": t["cikis"], "ust": t["ust"], "alt": t["alt"]}
@@ -358,6 +513,10 @@ def analiz_et(model: dict) -> dict:
                     y["ayirac"] = ayirac_bul(y["alt"])
         if alan(t):
             k["alan"] = alan(t)
+        if t.get("degisim"):
+            k["degisim"] = t["degisim"]
+        if t.get("gorunur"):
+            k["gorunur"] = t["gorunur"]
         if ayirac_bul(t["alt"]):
             k["ayirac"] = ayirac_bul(t["alt"])
         if resim_bul(t):
@@ -370,12 +529,16 @@ def analiz_et(model: dict) -> dict:
     bos_tuslar = {"ISIM": "F3", "TEL": "F2"}
     for o in ozeller:
         k = o["kod"].upper()
-        isim_gibi = bool(re.search(r"ISIM|TELEFON|(^|_)TEL(_|$)|KONUK|TITR", k))
+        if tur_by_kod[o["kod"]].get("sosyal") or (tur_by_kod[o["kod"]].get("dir_kalip") and tur_by_kod[o["kod"]]["alt"] is None):
+            o["kaynak"] = "kutu"   # hesap adi / yer / spiker: butonun ustundeki kutudan
+            continue
+        fotolu = bool(tur_by_kod[o["kod"]].get("fotolu")) or "FOTO" in k
+        isim_gibi = fotolu or bool(re.search(r"ISIM|TELEFON|(^|_)TEL(_|$)|KONUK|TITR", k))
         if isim_gibi:
             o["kaynak"] = "isim"
-        elif tur_by_kod[o["kod"]]["alt"] is None and re.search(r"LOKASYON|KONUM|SEHIR|CANLI|ETIKET", k):
+        elif tur_by_kod[o["kod"]]["alt"] is None and re.search(r"LOKASYON|KONUM|SEHIR|CANLI|ETIKET|(^|_)YER(_|$)", k):
             o["kaynak"] = "kutu"
-        if isim_gibi and "FOTO" not in k:
+        if isim_gibi and not fotolu:
             for parca, tus in list(bos_tuslar.items()):
                 if parca in k:
                     o["tus"] = tus
@@ -383,6 +546,10 @@ def analiz_et(model: dict) -> dict:
                     if "F4" not in [x.get("al_tus") for x in ozeller]:
                         o["al_tus"] = "F4"
                     break
+    for t in turler:
+        if t.get("fotolu") and resim_bul(t):
+            sorular.append(f"{t['etiket']}: fotoğraflı grafik. Butonunun üstüne GÖZAT konur; seçilen resim yazıyla birlikte gönderilir. "
+                           "Dosya adında boşluk olmamalı ve yol engine bilgisayarının görebildiği bir yol olmalı.")
     if any(o.get("kaynak") == "isim" for o in ozeller):
         sorular.append("İsim / telefon gibi grafiklerin yazısı ayrı bir İSİMLER listesinden (isim + ünvan) verilir; "
                        "lokasyon gibi tek satırlık etiketlerin kendi yazı kutusu olur. Bir şey yapmanız gerekmez.")
@@ -414,6 +581,8 @@ def analiz_et(model: dict) -> dict:
         "sorular": sorular,
         "_gruplar": gruplar,
     }
+    if dir_kalip:   # bu sahnelerde animasyon basa sarilip devam ettirilir (STAGE START, SHOW 0.0, CONTINUE)
+        sonuc["oynatma"] = "goster_devam"
     ogrenileni_uygula(sonuc)
     return sonuc
 
@@ -430,9 +599,10 @@ def ogrenileni_uygula(an: dict) -> None:
     yol = os.path.join(OGRENILEN, an["sahne"] + ".json")
     if not os.path.exists(yol):
         return
+    an["_ogrenilen_var"] = True   # buton adlari canli panelden: plan onarilirken eski etiketler bunlarin onune gecmez
     with open(yol, encoding="utf-8") as f:
         o = json.load(f)
-    for grup, anahtar in (("turler", "kod"), ("ozeller", "kod"), ("ogeler", "anahtar"), ("bantlar", "anahtar")):
+    for grup, anahtar in (("turler", "kod"), ("ozeller", "kod"), ("ogeler", "anahtar"), ("bantlar", "anahtar"), ("kulakciklar", "anahtar")):
         cikar = set(o.get("cikar", {}).get(grup, []))
         an[grup] = [x for x in an[grup] if x[anahtar] not in cikar]
         for x in an[grup]:
@@ -445,6 +615,8 @@ def ogrenileni_uygula(an: dict) -> None:
         an[grup] += [x for x in o.get("ekle", {}).get(grup, []) if x[anahtar] not in mevcut]
     if o.get("fon"):
         an["fon"] = o["fon"]
+    if o.get("oynatma"):
+        an["oynatma"] = o["oynatma"]
     if o.get("kelebek_ayar"):   # kelebeklerin katmani / arka plan klibi (ayni programin kelebek sahneleri icin)
         an["kelebek_ayar"] = o["kelebek_ayar"]
     an["sorular"].append(f"Bu sahne için canlı uygulamadan öğrenilmiş ayarlar uygulandı (ogrenilen\\{an['sahne']}.json): "

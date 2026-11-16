@@ -6,6 +6,9 @@
     },
     "TELEFON": {
       "etiket": "TELEFON VER"
+    },
+    "SONDK_TELEFON": {
+      "etiket": "FOTOLU TEL VER"
     }
   },
   "ogeler": {
@@ -14,9 +17,6 @@
     },
     "urun_yerlestirme": {
       "etiket": "ÜRÜN YERLEŞTİRME"
-    },
-    "sondk_telefon": {
-      "etiket": "FOTOLU TEL"
     },
     "sol_ust_text": {
       "etiket": "ÖZEL HABER LOGO"

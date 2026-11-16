@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace __NS__
 {
-    // viztools-sablon: 7
+    // viztools-sablon: 10
     /// <summary>
     /// KJ blogu: bolum/KJ listeleri (kj_list.json), duzenleme, VER/AL, acil durum, TUMUNU AL.
     ///
@@ -82,9 +82,16 @@ namespace __NS__
         /// <summary>Sahne yalnizca yuklu degilse yuklenir (her VER'de SCENE LOAD, SET edilen metni ezer).</summary>
         private void SahneyiHazirla()
         {
-            if (VizReji.CurrentScene_Middle != Sahne)
-                VizReji.LoadScene(Sahne);
+            if (VizReji.CurrentScene_Middle == Sahne) return;
+            VizReji.LoadScene(Sahne);
+            if (VizrtExt.GosterDevam) VizReji.KatmaniBasaSar();   // sahnenin kayitli hali degil, animasyonlarin basi gorunsun
         }
+
+        /// <summary>
+        /// AL butonlari kayitta olmayan grafigin cikisini da gonderir mi? Basa sarip oynatilan sahnelerde (GosterDevam)
+        /// hayir: ekranda olmayan grafigin cikisi basa sarilinca grafik bir an gorunur. O sahnelerde AL yalnizca verileni alir.
+        /// </summary>
+        private static bool ZorlaAl => !VizrtExt.GosterDevam;
 
         // =====================================================================
         //  ARAYUZ HAZIRLIK
@@ -144,6 +151,17 @@ namespace __NS__
                 if (OgeAlButonu(ver.Tag as string) is Button al) _btnGrup.AddGroup(al, ver);
 
             foreach (var k in BantSecicileri().Concat(KulakcikSecicileri())) SeciciRenk(k);
+
+            VizrtExt.GosterDevam = KjTipleri.Oynatma == "goster_devam";
+            VizrtExt.KatmanSahnesi = Sahne;
+
+            // Oge gruplari (logo listesi): tek liste + VER / AL
+            foreach (var liste in grp_Kumanda.Controls.OfType<ComboBox>().Where(c => c.Name.StartsWith("cmb_ogegrup_")))
+            {
+                liste.Items.Clear();
+                foreach (var o in KjTipleri.Ogeler.Where(o => o.Grup == (liste.Tag as string))) liste.Items.Add(o);
+                if (liste.Items.Count > 0) liste.SelectedIndex = 0;
+            }
 
             // AL butonlari hep aciktir (duruma bakmadan gonderir)
             btn_KjAl.Enabled = true;
@@ -344,6 +362,7 @@ namespace __NS__
                 return;
             }
             SeciciSec(BantSecicileri(), ayr.Value.Anahtar);
+            if (Hucre(row, ColKul).Length == 0) SeciciSec(KulakcikSecicileri(), BagliKulakcik(ayr.Value.Anahtar));
             bool cift = ayr.Value.Cift ?? !string.IsNullOrWhiteSpace(Hucre(row, ColS2));
             AnaButonuIsaretle(cift ? btn_cift_ver : btn_tek_ver);
         }
@@ -467,7 +486,12 @@ namespace __NS__
             }
             seciciKilit = false;
             foreach (var k in grup) SeciciRenk(k);
+            // Bant secilince ona bagli kose (kulakcik) de secilir; reji sonradan degistirebilir
+            if (kutu.Checked && kutu.Name.StartsWith("cbx_bant_")) SeciciSec(KulakcikSecicileri(), BagliKulakcik(kutu.Tag as string));
         }
+
+        private static string BagliKulakcik(string? bantAnahtari) =>
+            KjTipleri.Varyantlar.FirstOrDefault(v => v.Anahtar == (bantAnahtari ?? ""))?.Kulakcik ?? "";
 
         private static void SeciciRenk(CheckBox k)
         {
@@ -532,7 +556,7 @@ namespace __NS__
                 Log.Log(yayin[anahtar].Tip.Etiket + " ALINDI", "");
                 AlanAl(anahtar, komut: true);
             }
-            else   // uygulamanin kaydinda yok: yine de o alandaki turlerin cikislarini gonder
+            else if (ZorlaAl)   // uygulamanin kaydinda yok: yine de o alandaki turlerin cikislarini gonder
             {
                 CikislariGonder(KjTipleri.Tumu.Where(t => string.Equals(t.Alan, alan, StringComparison.OrdinalIgnoreCase)));
                 Log.Log(alan.ToUpper(Tr) + " AL (zorla)", "");
@@ -668,6 +692,17 @@ namespace __NS__
                 else
                 {
 
+                if (onceki != null && tip.Degisim != null)
+                {
+                    // Degisim (intra) animasyonu: yazi yazilir, grafik alinmadan degisim oynar (sahne yaziyi kendisi tasir)
+                    FonUygula(tip.Alan, tip.Kod);
+                    VizReji.SetTextPath(Sahne, tip.Ust, ust);
+                    foreach (var g in tip.Gorunur) VizReji.SetActivePath(Sahne, g, true);
+                    VizReji.Start(Sahne, tip.Degisim);
+                    yayin[tip.Alan] = new AlanDurumu(tip, 0, ust, alt);
+                }
+                else
+                {
                 // Ayni tur yayindayken yeni metin: yuvasi varsa siradaki yuvaya gec (grafik alinmaz)
                 int yuva = onceki != null && tip.Yuvalar.Count > 0 ? (onceki.Yuva + 1) % (tip.Yuvalar.Count + 1) : 0;
                 var (giris, ustYol, altYol, ayirac) = tip.Yuva(yuva);
@@ -676,13 +711,16 @@ namespace __NS__
                 VizReji.SetTextPath(Sahne, ustYol, ust);
                 if (altYol != null) VizReji.SetTextPath(Sahne, altYol, alt);
                 if (ayirac != null) VizReji.SetActivePath(Sahne, ayirac, !string.IsNullOrWhiteSpace(alt));
+                foreach (var g in tip.Gorunur) VizReji.SetActivePath(Sahne, g, true);
                 if (tip.Resim != null && !string.IsNullOrWhiteSpace(resim))
                 {
                     VizReji.SetImageFile(Sahne, tip.Resim, resim);
                     await Task.Delay(ResimBeklemeMs);
                 }
                 VizReji.Start(Sahne, giris);
+                foreach (var ek in tip.EkGiris) VizReji.Start(Sahne, ek);
                 yayin[tip.Alan] = new AlanDurumu(tip, yuva, ust, alt);
+                }
                 }
 
                 // Kulakcik bandin parcasidir: yalnizca bant verilirken guncellenir; ozel tur kulakciga dokunmaz
@@ -693,6 +731,9 @@ namespace __NS__
                 YayinDurumunuYaz();
                 if (listeden) { YayinSatiriniIsaretle(); SonrakiSatiraGec(); }
 
+                // Bantla gelen ogeler (program logosu) her bantla birlikte girer
+                if (bant)
+                    foreach (var o in KjTipleri.Ogeler.Where(o => o.Bantla && !yayindakiOgeler.Contains(o.Anahtar)).ToList()) await OgeVerAsync(o);
                 // "KJ ile" kutusu isaretli ogeler (yazili logo gibi) bantla birlikte verilir
                 if (bant)
                     foreach (var c in grp_Kumanda.Controls.OfType<CheckBox>().Where(c => c.Name.StartsWith("cbx_ogekj_") && c.Checked).ToList())
@@ -786,7 +827,7 @@ namespace __NS__
                 Log.Log("KJ ALINDI", yayin[alan].Tip.Kod);
                 AlanAl(alan, komut: true);
             }
-            if (!alanlar.Contains(KjTipleri.BantAlani) && KjTipleri.Coz(SeciliBantAnahtari(), cift: false) is { } secili)
+            if (ZorlaAl && !alanlar.Contains(KjTipleri.BantAlani) && KjTipleri.Coz(SeciliBantAnahtari(), cift: false) is { } secili)
             {
                 // Kayitta bant yok (uygulama yeniden acilmis olabilir): secili bandin cikisini yine de gonder
                 SahneyiHazirla();
@@ -794,6 +835,11 @@ namespace __NS__
                 Log.Log("KJ AL (zorla)", secili.Kod);
             }
             KulakcigiAl();
+            foreach (var o in KjTipleri.Ogeler.Where(o => o.Bantla).ToList())   // bantla gelen logo bantla birlikte cikar
+            {
+                if (ZorlaAl && !yayindakiOgeler.Contains(o.Anahtar)) VizReji.Start(Sahne, o.Cikis);   // kayitta yoksa da gonder
+                OgeAl(o.Anahtar);
+            }
             _btnGrup.HandleAlClick(btn_KjAl);
             btn_KjAl.Enabled = true;
             YayinDurumunuYaz();
@@ -867,6 +913,23 @@ namespace __NS__
             t.Dispose();
         }
 
+        /// <summary>Oge grubu (logo listesi) VER: listede secili ogeyi verir (Tag = grup adi).</summary>
+        private async void btn_ogegrup_ver_Click(object? sender, EventArgs e)
+        {
+            if (sender is Button b && Kontrol<ComboBox>("cmb_ogegrup_", b.Tag as string)?.SelectedItem is KjTipleri.Oge oge) await OgeVerAsync(oge);
+        }
+
+        /// <summary>Oge grubu AL: listede secili oge ekrandaysa onu, degilse grubun ekrandaki butun ogelerini alir.</summary>
+        private void btn_ogegrup_al_Click(object? sender, EventArgs e)
+        {
+            if (sender is not Button b) return;
+            var secili = Kontrol<ComboBox>("cmb_ogegrup_", b.Tag as string)?.SelectedItem as KjTipleri.Oge;
+            if (secili != null && yayindakiOgeler.Contains(secili.Anahtar)) { OgeAl(secili.Anahtar); return; }
+            var acik = KjTipleri.Ogeler.Where(o => o.Grup == (b.Tag as string) && yayindakiOgeler.Contains(o.Anahtar)).ToList();
+            foreach (var o in acik) OgeAl(o.Anahtar);
+            if (ZorlaAl && acik.Count == 0 && secili != null && VizReji != null && VizReji.isConnected) VizReji.Start(Sahne, secili.Cikis);   // kayitta yok: yine de gonder
+        }
+
         /// <summary>Metinsiz oge AL butonlarinin ortak olayi (Tag = oge anahtari).</summary>
         private void btn_oge_al_Click(object? sender, EventArgs e)
         {
@@ -894,8 +957,11 @@ namespace __NS__
             foreach (var alan in yayin.Keys.ToList()) AlanAl(alan, komut: true);   // ozel turler
             foreach (var anahtar in yayindakiOgeler.ToList()) OgeAl(anahtar);
             // Canli uygulamalardaki gibi duruma bakmadan: ana bant, isim / telefon turleri ve yazili logo her zaman alinir
-            CikislariGonder(KjTipleri.Tumu.Where(t => t.Kaynak == "isim" || t == KjTipleri.Coz("", cift: false)));
-            foreach (var o in KjTipleri.Ogeler.Where(o => o.Metin != null)) VizReji.Start(Sahne, o.Cikis);
+            if (ZorlaAl)
+            {
+                CikislariGonder(KjTipleri.Tumu.Where(t => t.Kaynak == "isim" || t == KjTipleri.Coz("", cift: false)));
+                foreach (var o in KjTipleri.Ogeler.Where(o => o.Metin != null)) VizReji.Start(Sahne, o.Cikis);
+            }
             YayinDurumunuYaz();
             _btnGrup.ResetAllGroups();
             Log.Log("TÜMÜNÜ AL", "");
@@ -909,6 +975,7 @@ namespace __NS__
             yayindakiOgeler.Clear();
             foreach (var a in otoAl.Keys.ToList()) OtoAlDurdur(a);
             sonVer.Clear();
+            VizrtExt.StageSifirla();
             btn_KjAl.Enabled = true;
             foreach (var ver in OzelButonlari()) if (OzelAlButonu(ver.Tag as string) is Button ozelAl) ozelAl.Enabled = true;
             foreach (var ver in OgeVerButonlari()) if (OgeAlButonu(ver.Tag as string) is Button al) al.Enabled = false;

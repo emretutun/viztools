@@ -42,23 +42,45 @@ Ek paket kurmak gerekmez.
 2. **`viztools.bat`** dosyasına çift tıklayın. Tarayıcıda viztools açılır.
 3. Soldan **Sahneyi tara** düğmesine basın. (Engine kapalıysa bir `.via` dosyası da açılabilir.)
 4. **Reji uygulaması** sekmesine geçin:
-   - Uygulama adını yazın. Sahnenin Graphic Hub yolu engine'den kendiliğinden okunur
+   - Üstteki şeride uygulama adını yazın. Sahnenin Graphic Hub yolu engine'den kendiliğinden okunur
      (yalnızca `.via` dosyasıyla çalışırken elle yazılır).
-   - Sağdaki listeden panelde çıkacakları seçin, etiketleri düzeltin.
+   - Ortadaki tuvalde uygulamanın paneli, üretilmeden önce görünür ve düzenlenir (aşağıda "Tasarımcı").
    - **Uygulamayı üret ve derle** düğmesine basın.
 5. Bitince **Visual Studio'da aç**. Uygulama `C:\Users\<kullanıcı>\source\repos\` altındadır.
+
+### Tasarımcı (uygulama üretilmeden önce)
+
+**Reji uygulaması** sekmesinin ortasındaki tuval, üretilecek uygulamanın panelini birebir gösterir
+(üreticinin Designer'a yazacağı yerleşimin aynı hesabı). Sağdaki panelde dört sekme vardır:
+
+| Sekme | Ne yapılır |
+|---|---|
+| Düzenle | Tuvalde tıklanan kontrolün yazısı, konumu (X, Y), genişliği, yüksekliği; "Panelden kaldır", "Otomatik yerine döndür". Birden çok kontrol seçiliyken (Ctrl + tık) hizalama düğmeleri |
+| Kalemler | Panelde hangi butonların çıkacağı; bir kalemin türünü (bant / kulakçık / özel buton / öğe) değiştirme, ana bandı seçme |
+| Kelebekler | Kelebek klasörü, arşivden toplu alma, adıyla ekleme, eklenecek kelebeklerin seçimi |
+| Notlar | Analizin emin olamadığı noktalar ve sahneye uygulanan öğrenilmiş ayarlar |
+
+Tuvalde: sürükleyerek taşıma (VER butonu AL'ı ve kutusuyla birlikte gelir; Alt: yalnızca o kontrol),
+mavi köşeden boyutlandırma, çift tıkla yazı değiştirme, Del ile kaldırma, ok tuşlarıyla 4 piksel
+kaydırma, kenarlara yapışma (Shift: yapışmadan). Üstte **Geri al / Yinele** (Ctrl+Z / Ctrl+Y),
+**Otomatik diz**, **Tam ekran** ve **KJ paneli / Kelebek penceresi** görünümü vardır.
+
+Elle verilen konumlar ve yazılar plana (`kumanda.json`: `yerlesim`, `yazilar`) kaydedilir; üretici
+uygulamayı bu değerlerle yazar ve uygulama güncellenirken geri yüklenir. Yalnızca sağdaki KUMANDA
+paneli düzenlenir; KJ listesi, bölümler ve üst çubuk sabittir. Kelebek penceresi yalnızca gösterilir.
 
 ### Sahne değişince
 
 Sahneyi yeniden tarayın, **Reji uygulaması** sekmesinde **Mevcut uygulamayı güncelle**'yi seçin.
-Sahnede yeni çıkanlar "sahnede yeni", kalkanlar "sahnede yok" diye işaretlenir.
-İstediklerinizi seçip **Güncelle ve derle** düğmesine basın.
+Uygulamanın kayıtlı planı, elle yerleşimi ve yazıları tuvale gelir. Sahnede yeni çıkanlar
+**Kalemler** sekmesinde "sahnede yeni", kalkanlar "sahnede yok" diye işaretlenir.
+İstediklerinizi seçip **Uygulamayı güncelle ve derle** düğmesine basın.
 
 ### Kelebek eklemek
 
 Kelebekler KJ sahnesinden ayrı sahnelerdir; uygulamada **KELEBEK** penceresinden, ikinci motorla
 (GRAFİK-1) verilir. viztools Graphic Hub klasörünün içini okuyamaz; kelebekler şu üç yoldan
-biriyle tanıtılır (**Reji uygulaması** sekmesi, "Kelebek klasörü" kutusunun altı):
+biriyle tanıtılır (**Reji uygulaması** sekmesi, sağ panelde **Kelebekler**):
 
 1. **Arşivden topluca:** Artist'te kelebek klasörünü tek bir `.via` olarak dışa aktarın
    (Masaüstü, İndirilenler ya da `samples` klasörüne koyun). Klasörün Graphic Hub yolunu
@@ -94,11 +116,12 @@ python vizapp.py ... --kelebek /YOL/KELEBEK --kelebek-via kelebekler.via --keleb
 |---|---|
 | TEKLİ / ÇİFTLİ KJ VER, KJ AL (F7) | Ana butonlar. Yayındayken yeni yazı verilince grafik alınmadan değişir; çiftlide alt satır boşsa tekli verilir |
 | BANT | Tek seçimli: NORMAL, YAS, SON DAKİKA, AZ SONRA ... Satır satır kurulmuş bantlar (üst ve alt satır ayrı animasyon) da desteklenir |
-| KULAKÇIK | Bandın üstüne eklenen grafik: 4.5G, SKYPE, TELEFON ... |
+| KULAKÇIK | Bandın üstüne eklenen grafik: 4.5G, SKYPE, TELEFON ... Köşe etiketleri (SICAK, SON DAKİKA KÖŞE) de buradadır ve adı eşleşen bantla birlikte kendiliğinden seçilir |
 | FON | Zemin / renk seçimi (dosya yolları sahneden okunamaz; `ogrenilen` klasöründen ya da plandan gelir) |
 | İSİMLER listesi | İsim + ünvan; İSİM VER (F3), TELEFON VER (F2), AL (F4) buradan okur |
-| Özel butonlar | İSİM, TELEFON, LOKASYON ... Banttan bağımsızdır, kendi AL'ı vardır; lokasyon gibi etiketlerin kendi yazı kutusu olur |
+| Özel butonlar | İSİM, TELEFON, LOKASYON ... Banttan bağımsızdır, kendi AL'ı vardır; lokasyon gibi etiketlerin kendi yazı kutusu olur. Sosyal medya hesapları tek AL'ı paylaşır; fotoğraflı grafiklerde GÖZAT çıkar |
 | Öğeler | Ayrı VER / AL: logo (yazılı olabilir, "KJ ile" verilebilir), kapak, ürün yerleştirme (süreli) ... |
+| Logo listesi | Çok sayıda logo tek açılır listeden verilir (LOGO VER / AL); program logosu bantla birlikte girip çıkabilir |
 | TÜMÜNÜ AL (F8) | Her şeyi alır; bandı, isim / telefonu ve logoyu duruma bakmadan gönderir |
 | KELEBEK | Ayrı pencere: kelebek listesi, pencere başına isim + ünvan, VER / AL / GÜNCELLE |
 
@@ -111,6 +134,8 @@ Buton yazısının sonundaki `(F3)` gibi tuş o butonun kısayoludur; Designer'd
 - Üretilen uygulama da geliştirmede yalnızca `127.0.0.1`'e bağlanır (`ShowData\IpList.txt`).
 - Araç yalnızca kendi ürettiği uygulamaları (klasöründe `kumanda.json` olanları) günceller.
 - viztools açıkken engine'e tek bir bağlantı tutar, kapanınca kapatır.
+- Aynı anda tek viztools penceresi açılır. viztools açıkken kodu güncellenirse sayfanın üstünde
+  "bu pencere eski kodla çalışıyor" uyarısı çıkar; pencereyi kapatıp `viztools.bat`'ı yeniden açın.
 
 ## Sahneye özel öğrenilmiş ayarlar
 

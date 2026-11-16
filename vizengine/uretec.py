@@ -24,6 +24,10 @@ Kelebek (ikinci motor, ayri sahneler; vizengine/kelebek.py):
   kelebekler[{anahtar, etiket, sahne, tarama, akis "duz"|"stage"|"director", pencereler[{isim, titr, gizle, titr_gizle}],
               giris, basa_cek, isim_in, isim_out, titr_in, titr_out, gorunur[], klip}]
   kelebek_ayar: {katman "BACK"|"MAIN", klip (arka plan klibi dosyasi)}
+Elle yerlesim (arayuzdeki tasarimci): yerlesim {kontrol adi: {x, y, w, h}}; otomatik dizilimin ustune yazilir.
+  yazilar {kontrol adi: yazi}: plandaki bir kaleme bagli olmayan kontrolun yazisi (TEKLI KJ VER, AL, etiket ...).
+dir_in_X / dir_intra_X / dir_out_X kalibi (Show Haber): oynatma "goster_devam"; turler[].degisim (intra director),
+  gorunur[], ek_giris[], ek_cikis[]; ogeler[].bantla (her bantla girer, KJ AL ile cikar), grup (tek liste + VER / AL)
 """
 from __future__ import annotations
 
@@ -115,6 +119,8 @@ def dogrula(plan: dict, model: dict) -> list[str]:
         for k in (b["tek"], b["cift"]) + ((b["alt_satir"],) if b.get("alt_satir") else ()):
             if k not in kodlar:
                 hatalar.append(f"bant {b['etiket']}: tur '{k}' turler listesinde yok")
+        if b.get("kulakcik") and b["kulakcik"] not in {k["anahtar"] for k in plan["kulakciklar"]}:
+            b.pop("kulakcik")   # bagli kose plandan cikarilmis: baglanti duser
         if b.get("alt_satir"):
             if b["tek"] != b["cift"]:
                 hatalar.append(f"bant {b['etiket']}: satir bazli bantta tek ve cift ayni tur (ust satir) olmali")
@@ -130,7 +136,18 @@ def dogrula(plan: dict, model: dict) -> list[str]:
         for alan in ("tus", "al_tus"):
             if o.get(alan) and not re.fullmatch(r"F([1-9]|1[0-2])", o[alan]) or o.get(alan) in ("F7", "F8"):
                 hatalar.append(f"ozel {o['etiket']}: {alan} F1..F12 olmali (F7 ve F8 ayrilmis): {o.get(alan)}")
+    for ad_, k_ in (plan.get("yerlesim") or {}).items():
+        if not isinstance(k_, dict) or not all(isinstance(k_.get(a), (int, float)) for a in ("x", "y", "w", "h")):
+            hatalar.append(f"yerlesim {ad_}: x, y, w, h sayi olmali")
+    if plan.get("oynatma", "start") not in ("start", "goster_devam"):
+        hatalar.append("oynatma 'start' ya da 'goster_devam' olmali")
     for t in plan["turler"]:
+        if t.get("degisim"):
+            dir_var(t["degisim"], t["kod"] + " degisim")
+        for d_ in (t.get("ek_giris") or []) + (t.get("ek_cikis") or []):
+            dir_var(d_, t["kod"] + " ek director")
+        for g_ in t.get("gorunur") or []:
+            con_var(g_, t["kod"] + " gorunur")
         con_var(t.get("ayirac"), t["kod"] + " ayirac")
         for y in t.get("yuvalar") or []:
             con_var(y.get("ayirac"), t["kod"] + " yuva ayirac")
@@ -173,7 +190,7 @@ def dogrula(plan: dict, model: dict) -> list[str]:
 #  URETILEN C# DOSYALARI
 # =========================================================================
 BANT_ALANI = "altbant"
-SABLON_SURUMU = 7          # Main.Kj.cs / KjTipleri.cs mantigi degisince artar; guncellemede eski surum yenilenir
+SABLON_SURUMU = 10          # Main.Kj.cs / KjTipleri.cs mantigi degisince artar; guncellemede eski surum yenilenir
 SABLON_MANTIK = ("Main.Kj.cs", "KjTipleri.cs", "VizrtExt.cs", "KelebekForm.cs", "KelebekTipleri.cs")
 
 
@@ -231,6 +248,11 @@ def sahne_cs(plan: dict, model: dict | None = None) -> str:
             ek += f", Kaynak = {_cs(kaynaklar[t['kod']])}"
         if t.get("ayirac"):
             ek += f", Ayirac = {_cs(t['ayirac'])}"
+        if t.get("degisim"):
+            ek += f", Degisim = {_cs(t['degisim'])}"
+        for ad_, alan_ in (("Gorunur", "gorunur"), ("EkGiris", "ek_giris"), ("EkCikis", "ek_cikis")):
+            if t.get(alan_):
+                ek += f", {ad_} = new[] {{ " + ", ".join(_cs(x) for x in t[alan_]) + " }"
         if t["kod"] in satirli:
             ek += f", AltTur = {_cs(satirli[t['kod']]['alt_satir'])}, AltCikis = {_cs(satirli[t['kod']].get('alt_cikis'))}"
         if t.get("resim"):
@@ -240,7 +262,8 @@ def sahne_cs(plan: dict, model: dict | None = None) -> str:
         L.append(f"            new() {{ Kod = {_cs(t['kod'])}, Etiket = {_cs(t['etiket'])}, Alan = {_cs(alan)}, Giris = {_cs(t['giris'])}, "
                  f"Cikis = {_cs(t['cikis'])}, Ust = {_cs(t['ust'])}, Alt = {_cs(t.get('alt'))}{yuva}{ek} }},")
     L += ["        };", "", "        public static readonly IReadOnlyList<Varyant> Varyantlar = new List<Varyant>", "        {"]
-    L += [f"            new({_cs(b['anahtar'])}, {_cs(b['etiket'])}, {_cs(b['tek'])}, {_cs(b['cift'])})," for b in plan["bantlar"]]
+    L += [f"            new({_cs(b['anahtar'])}, {_cs(b['etiket'])}, {_cs(b['tek'])}, {_cs(b['cift'])}"
+          + (f", {_cs(b['kulakcik'])}" if b.get("kulakcik") else "") + ")," for b in plan["bantlar"]]
     L += ["        };", "", "        public static readonly IReadOnlyList<Kulakcik> Kulakciklar = new List<Kulakcik>", "        {"]
     L += [f"            new({_cs(k['anahtar'])}, {_cs(k['etiket'])}, {_cs(k['giris'])}, {_cs(k['cikis'])})," for k in plan["kulakciklar"]]
     L += ["        };", "", "        public static readonly IReadOnlyList<Ozel> Ozeller = new List<Ozel>", "        {"]
@@ -256,10 +279,16 @@ def sahne_cs(plan: dict, model: dict | None = None) -> str:
             ek.append(f"OtoAlSn = {int(o['oto_al_sn'])}")
         if o.get("bandi_al"):
             ek.append("BandiAl = true")
+        if o.get("bantla"):
+            ek.append("Bantla = true")
+        if o.get("grup"):
+            ek.append(f"Grup = {_cs(o['grup'])}")
         L.append(f"            new({_cs(o['anahtar'])}, {_cs(o['etiket'])}, {_cs(o['giris'])}, {_cs(o['cikis'])})"
                  + (" { " + ", ".join(ek) + " }" if ek else "") + ",")
     fon = plan.get("fon") or {}
-    L += ["        };", "", "        public static readonly IReadOnlyList<string> FonSecenekleri = new List<string>", "        {"]
+    L += ["        };", "", "        /// <summary>\"start\" ya da \"goster_devam\" (STAGE START, SHOW 0.0, CONTINUE).</summary>",
+          f"        public const string Oynatma = {_cs(plan.get('oynatma') or 'start')};"]
+    L += ["", "        public static readonly IReadOnlyList<string> FonSecenekleri = new List<string>", "        {"]
     L += [f"            {_cs(x)}," for x in fon.get("secenekler", [])]
     L += ["        };", "", f"        public const string FonVarsayilan = {_cs(fon.get('varsayilan') or '')};", "",
           "        public static readonly IReadOnlyList<FonAyari> FonAyarlari = new List<FonAyari>", "        {"]
@@ -273,10 +302,22 @@ def sahne_cs(plan: dict, model: dict | None = None) -> str:
     return NL.join(L)
 
 
+_METIN_ONBELLEK: dict[int, dict] = {}
+
+
 def _sahne_metinleri(model: dict | None) -> dict:
-    metin = {}
+    """Sahnedeki yazilar (tam yol ve kisa yol -> metin). Ayni model icin bir kez hesaplanir (onizleme sik cagirir)."""
     if not model:
-        return metin
+        return {}
+    anahtar = id(model["containers"])
+    if anahtar not in _METIN_ONBELLEK:
+        _METIN_ONBELLEK.clear()
+        _METIN_ONBELLEK[anahtar] = _sahne_metinleri_hesapla(model)
+    return _METIN_ONBELLEK[anahtar]
+
+
+def _sahne_metinleri_hesapla(model: dict) -> dict:
+    metin = {}
     kisa = short_paths(model["containers"])
     for c in model["containers"]:
         if c.get("text"):
@@ -302,13 +343,7 @@ def isim_ornekleri(plan: dict, model: dict | None) -> list[tuple[str, str]]:
 
 def ornek_liste(plan: dict, model: dict) -> dict:
     """Sahnedeki ornek metinlerle ilk acilis icin kj_list.ornek.json."""
-    metin = {}
-    kisa = short_paths(model["containers"])
-    for c in model["containers"]:
-        if c.get("text"):
-            metin[c["name_path"]] = c["text"]
-            if kisa.get(c["name_path"]):
-                metin.setdefault(kisa[c["name_path"]].lstrip("!"), c["text"])
+    metin = _sahne_metinleri(model)
     turler = {t["kod"]: t for t in plan["turler"]}
     kjler = []
     for b in plan["bantlar"]:
@@ -331,7 +366,7 @@ def ornek_liste(plan: dict, model: dict) -> dict:
 #  KUMANDA PANELI (Main.Designer.cs)
 # =========================================================================
 URETILMIS = re.compile(r"^(btn_tek_ver|btn_cift_ver|btn_KjAl|lbl_Bant|lbl_Kulakcik|lbl_YayinTuru|cbx_bant_\w+|cbx_kul_\w+|btn_ozel_\w+|btn_oge_\w+"
-                       r"|txt_ozel_\w+|lbl_ozel_\w+|cmb_oge_\w+|txt_oge_\w+|cbx_ogekj_\w+|cbx_ogeoto_\w+|lbl_Fon|cmb_Fon|dgv_Isimler|btn_IsimKaydet|btn_IsimSil)$")
+                       r"|txt_ozel_\w+|lbl_ozel_\w+|cmb_oge_\w+|txt_oge_\w+|cmb_ogegrup_\w+|btn_ogegrup_\w+|cbx_ogekj_\w+|cbx_ogeoto_\w+|lbl_Fon|cmb_Fon|dgv_Isimler|btn_IsimKaydet|btn_IsimSil)$")
 
 
 def _cok_satir(s: str) -> str:
@@ -469,12 +504,16 @@ def kumanda_kontrolleri(plan: dict, model: dict | None = None) -> tuple[list, in
     for o in plan["ozeller"]:   # ayni alani paylasanlar yan yana durur ve tek AL kullanir
         t = turler.get(o["kod"], {})
         alanlar.setdefault(t.get("alan") or o["kod"].lower(), []).append(o)
+    parcali = []
     for alan, uyeler in alanlar.items():
+        for i in range(0, len(uyeler), 4):
+            parcali.append((alan, uyeler[i:i + 4], i + 4 >= len(uyeler)))
+    for alan, uyeler, al_var in parcali:
         adlar = [_slug(o["kod"], kul3) for o in uyeler]
         ust_var = any(o.get("kaynak") == "kutu" or turler.get(o["kod"], {}).get("resim") for o in uyeler)
         al_tus = next((o["al_tus"] for o in uyeler if o.get("al_tus")), None)
 
-        def ciz(x, yu, yb, uyeler=uyeler, adlar=adlar, alan=alan, al_tus=al_tus):
+        def ciz(x, yu, yb, uyeler=uyeler, adlar=adlar, alan=alan, al_tus=al_tus, al_var=al_var):
             for i, (o, s_) in enumerate(zip(uyeler, adlar)):
                 xi = x + i * (VER_W + 4)
                 t = turler.get(o["kod"], {})
@@ -488,12 +527,26 @@ def kumanda_kontrolleri(plan: dict, model: dict | None = None) -> tuple[list, in
                     ctl[-1][2].append(f"lbl_ozel_{s_}.Tag = {_cs(o['kod'])};")
                 metin = o["etiket"] + (f" ({o['tus']})" if o.get("tus") else "")
                 btn(f"btn_ozel_{s_}_ver", metin, xi, yb, VER_W, 48, "LimeGreen", tag=o["kod"], olay="btn_ozel_ver_Click", font="Candara\", 9.75F")
-            btn(f"btn_ozel_{adlar[0]}_al", "AL" + (f" ({al_tus})" if al_tus else ""), x + len(uyeler) * (VER_W + 4), yb, AL_W, 48,
-                enabled=False, tag=alan, olay="btn_ozel_al_Click", font="Candara\", 9.75F")
-        kalemler.append((len(uyeler) * (VER_W + 4) + AL_W, UST_H if ust_var else 0, ciz))
+            if al_var:
+                btn(f"btn_ozel_{adlar[0]}_al", "AL" + (f" ({al_tus})" if al_tus else ""), x + len(uyeler) * (VER_W + 4), yb, AL_W, 48,
+                    enabled=False, tag=alan, olay="btn_ozel_al_Click", font="Candara\", 9.75F")
+        kalemler.append((len(uyeler) * (VER_W + 4) + (AL_W if al_var else -4), UST_H if ust_var else 0, ciz))
+
+    # Oge gruplari (logo listesi): uyeler ayri buton olmaz; tek acilir liste + VER / AL
+    kul5 = set()
+    for grup in dict.fromkeys(o["grup"] for o in plan["ogeler"] if o.get("grup")):
+        gs = _slug(grup, kul5)
+
+        def ciz(x, yu, yb, grup=grup, gs=gs):
+            acilir(f"cmb_ogegrup_{gs}", [], "", grup, x, yu + 2, VER_W + 4 + AL_W, 25, yazilabilir=False)
+            btn(f"btn_ogegrup_{gs}_ver", grup.upper() + " VER", x, yb, VER_W, 48, "LimeGreen", tag=grup, olay="btn_ogegrup_ver_Click", font="Candara\", 9.75F")
+            btn(f"btn_ogegrup_{gs}_al", "AL", x + VER_W + 4, yb, AL_W, 48, tag=grup, olay="btn_ogegrup_al_Click", font="Candara\", 9.75F")
+        kalemler.append((VER_W + 4 + AL_W, UST_H, ciz))
 
     kul4 = set()
     for o in plan["ogeler"]:
+        if o.get("grup"):
+            continue
         s_ = _slug(o["anahtar"], kul4)
         ust_var = bool(o.get("metin") or o.get("oto_al_sn"))
 
@@ -538,7 +591,87 @@ def kumanda_kontrolleri(plan: dict, model: dict | None = None) -> tuple[list, in
         satir.append((x, ust_var, ciz, w))
         x += w + 8
     satiri_yaz()
+
+    # Elle yerlesim (arayuzdeki tasarimci): plan["yerlesim"] = {kontrol adi: {x, y, w, h}}. Otomatik dizilimin ustune
+    # yazilir; planda adi gecmeyen (sahneye yeni gelen) kontroller otomatik yerinde kalir.
+    elle = plan.get("yerlesim") or {}
+    for i, (ad, tur, L) in enumerate(ctl):
+        k = elle.get(ad)
+        if not k:
+            continue
+        x, y_, w, h = (int(k[a]) for a in ("x", "y", "w", "h"))
+        L2 = [re.sub(r"Location = new Point\(\d+, \d+\)", f"Location = new Point({x}, {y_})", z) for z in L]
+        L2 = [re.sub(r"Size = new Size\(\d+, \d+\)", f"Size = new Size({w}, {h})", z) for z in L2]
+        ctl[i] = (ad, tur, L2)
+        y = max(y, y_ + h)
+    # Elle yazi (tasarimcida cift tik): plan["yazilar"] = {kontrol adi: yazi}. Plandaki bir kaleme bagli olmayan
+    # kontrollerin (TEKLI KJ VER, KJ AL, AL, etiketler, yazi kutularinin ilk degeri) yazisini degistirir.
+    for i, (ad, tur, L) in enumerate(ctl):
+        yazi = (plan.get("yazilar") or {}).get(ad)
+        if yazi is None:
+            continue
+        hedef = f"{ad}.Text = "
+        if any(z.startswith(hedef) for z in L):
+            L = [f"{hedef}{_cs(yazi)};" if z.startswith(hedef) else z for z in L]
+        else:
+            L = L + [f"{hedef}{_cs(yazi)};"]
+        ctl[i] = (ad, tur, [z for z in L if not z.startswith(f"{ad}.Lines = ")])
     return ctl, y + 6
+
+
+def onizleme(plan: dict, model: dict | None = None) -> dict:
+    """
+    Uygulama uretilmeden panelin yerlesimi: uretecin Designer'a yazacagi kontrollerin ayni hesabi (kumanda_kontrolleri)
+    ve pencerenin sabit bolgeleri. Arayuz bunu olcekli cizer. Koordinatlar KJ sekmesinin ic alani (1462 x 681).
+    """
+    ctl, gerek = kumanda_kontrolleri(plan, model)
+    kontroller = []
+    for ad, tur, L in ctl:
+        s = "\n".join(L)
+        yer = re.search(r"Location = new Point\((\d+), (\d+)\)", s)
+        boy = re.search(r"Size = new Size\((\d+), (\d+)\)", s)
+        if not yer or not boy or "Visible = false" in s:
+            continue
+        m = re.search(r'\.Text = "((?:[^"\\]|\\.)*)"', s)
+        satirlar = re.search(r"Lines = new string\[\] \{ (.*?) \};", s)
+        renk = re.search(r"BackColor = Color\.(\w+)", s)
+        metin = m.group(1).replace('\\"', '"').replace("\\\\", "\\") if m else ""
+        if satirlar:
+            metin = "\n".join(x.replace('\\"', '"') for x in re.findall(r'"((?:[^"\\]|\\.)*)"', satirlar.group(1)))
+        # hangi plan kalemine ait (tasarimcida yaziyi degistirmek / kaldirmak icin): ad on eki + Tag
+        etk = re.search(r'\.Tag = "((?:[^"\\]|\\.)*)"', s)
+        kalem = None
+        if etk:
+            for on_ek, son_ek, grup in (("btn_ozel_", "_ver", "ozel"), ("btn_oge_", "_ver", "oge"), ("cbx_bant_", "", "bant"), ("cbx_kul_", "", "kulakcik")):
+                if ad.startswith(on_ek) and ad.endswith(son_ek):
+                    kalem = [grup, etk.group(1)]
+        kontroller.append({"kalem": kalem, "elle": ad in (plan.get("yerlesim") or {}),
+                           "ad": ad, "tur": tur, "x": int(yer.group(1)), "y": int(yer.group(2)), "w": int(boy.group(1)),
+                           "h": int(boy.group(2)), "metin": metin, "renk": renk.group(1) if renk else "",
+                           "pasif": ad.startswith("btn_oge_") and ad.endswith("_al"), "secili": "Checked = true" in s})
+    uzun = gerek > 427   # designer_kumanda_yaz ile ayni yerlesim kurali
+    kumanda = {"x": 818, "y": 34 if uzun else 200, "w": 638, "h": 593 if uzun else 427}
+    liste = {"x": 312, "y": 34, "w": 500 if uzun else 1144, "h": 335 if uzun else 160}
+    degerler = {"x": 312, "y": 375 if uzun else 200, "w": 500, "h": 300 if uzun else 475}
+    ozel_liste = any(o.get("kaynak", "liste") == "liste" for o in plan.get("ozeller", []))
+    tek_bant = len(plan.get("bantlar", [])) == 1 and not ozel_liste
+    sutunlar = ["SIRA"] + ([] if tek_bant else ["BANT / TÜR"]) + (["KULAKÇIK"] if plan.get("kulakciklar") else []) \
+        + ["SATIR 1 / ÜST", "SATIR 2 / ALT"]
+    try:
+        ornek = ornek_liste(plan, model)["bolumler"][0]["kjler"][:5] if model else []
+    except (KeyError, IndexError):
+        ornek = []
+    etiket = {t["kod"]: t["etiket"] for t in plan.get("turler", [])}
+    return {
+        "pencere": {"w": 1462, "h": 681}, "kumanda": kumanda, "liste": liste, "degerler": degerler,
+        "bolumler": {"x": 6, "y": 66, "w": 300, "h": 609}, "tumunu_al": {"x": 818, "y": 633, "w": 638, "h": 42},
+        "sutunlar": sutunlar,
+        "satirlar": [[str(i + 1)] + ([] if tek_bant else [etiket.get(k["tur"], k["tur"])]) + ([""] if plan.get("kulakciklar") else [])
+                     + [k["satir1"], k["satir2"]] for i, k in enumerate(ornek)],
+        "isimler": [list(x) for x in isim_ornekleri(plan, model)],
+        "kontroller": kontroller, "gerek": gerek, "tasma": gerek > 593,
+        "kelebek": len(plan.get("kelebekler", [])), "uygulama": plan.get("uygulama") or "",
+    }
 
 
 def designer_kumanda_yaz(designer: str, plan: dict, model: dict | None = None) -> tuple[str, list[str]]:

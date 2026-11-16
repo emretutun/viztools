@@ -37,12 +37,12 @@ async function uygYukle() {
 }
 
 async function modDegistir(mod) {
-  UYG.mod = mod;
+  UYG.mod = mod; gecmisSifirla();
   document.querySelectorAll(".seg-b").forEach(b => b.classList.toggle("active", b.dataset.mod === mod));
   document.querySelector(".mod-yeni").hidden = mod !== "yeni";
   document.querySelector(".mod-guncelle").hidden = mod !== "guncelle";
   $("#btnUret").textContent = mod === "yeni" ? "Uygulamayı üret ve derle" : "Uygulamayı güncelle ve derle";
-  if (mod === "yeni") { UYG.liste = UYG.analizListe; UYG.meta = null; UYG.kelebekSecili = null; uygCiz(); return; }
+  if (mod === "yeni") { UYG.liste = UYG.analizListe; UYG.meta = null; UYG.kelebekSecili = null; UYG.yerlesim = {}; UYG.yazilar = {}; uygCiz(); return; }
   await mevcutKontrol();
 }
 
@@ -51,7 +51,9 @@ async function mevcutKontrol() {
   if (!hedef) { UYG.liste = null; UYG.meta = null; $("#uMevcutBilgi").textContent = ""; uygCiz(); return; }
   try {
     const r = await api("/api/uygulama/kontrol", { hedef });
-    UYG.liste = r.liste; UYG.meta = r.plan;
+    UYG.liste = r.liste; UYG.meta = r.plan; gecmisSifirla();
+    UYG.yerlesim = Object.assign({}, r.plan.yerlesim || {});
+    UYG.yazilar = Object.assign({}, r.plan.yazilar || {});   // uygulamanin kayitli elle yerlesimi
     if (!UYG.yolEngineden) $("#uSahne").value = r.plan.sahne || $("#uSahne").value;
     sahneYoluDuzelt();
     if (UYG.yolEngineden && r.plan.sahne && r.plan.sahne.toLowerCase() !== $("#uSahne").value.toLowerCase())
@@ -108,6 +110,7 @@ function anaBantYap(x) {
 }
 
 function uygCiz() {
+  onizlemeIste();
   kelebekCiz();
   const so = $("#uSorular");
   if (UYG.sorular.length && UYG.mod === "yeni") {
@@ -115,6 +118,10 @@ function uygCiz() {
     so.innerHTML = "<strong>Analizin emin olamadığı noktalar</strong><ol>" + UYG.sorular.map(q => `<li>${esc(q)}</li>`).join("") + "</ol>";
   } else so.hidden = true;
 
+  const notVar = UYG.sorular.length && UYG.mod === "yeni";
+  $("#dSoruOzet").textContent = notVar ? UYG.sorular.length : "";
+  $("#notBos").hidden = !!notVar;
+  $("#dKalemOzet").textContent = UYG.liste ? UYG.liste.kalemler.filter(x => x.secili).length + "/" + UYG.liste.kalemler.length : "";
   const box = $("#uPlan"); box.innerHTML = "";
   if (!UYG.liste) { box.appendChild(el("div", "empty", UYG.mod === "yeni" ? "Önce soldan bir sahne yükleyin." : "Güncellenecek uygulamayı seçin.")); return; }
   GRUPLAR.forEach(g => {
@@ -188,6 +195,7 @@ function kelebekAddan(ad) {
 function kelebekCiz() {
   const kutu = $("#uKelebekler"); if (!kutu) return;
   kutu.innerHTML = "";
+  $("#dKelebekOzet").textContent = kelebekSecim().size || "";
   const secili = kelebekSecim(), tumu = kelebekTumu(), klasor = $("#uKelebek").value.trim().replace(/\/+$/, "");
   kutu.appendChild(el("div", "muted small",
     "viztools Graphic Hub klasörünü okuyamaz; klasör yolu yalnızca sahne yolunu kurmak içindir. Kelebekleri üç yoldan biriyle ekleyin: " +
@@ -263,6 +271,432 @@ function kelebekPlan(klasor) {
   });
 }
 
+// ---------------------------------------------------------------- onizleme + tasarimci
+// Sekmenin ana ekrani: uygulama uretilmeden panelin gorunumu ve duzenlenmesi. Sunucu, uretecin Designer'a yazacagi
+// kontrollerin ayni hesabini doner (/api/uygulama/onizleme); burada olcekli cizilir ve duzenlenir.
+//   tasima / boyut  -> UYG.yerlesim {kontrol adi: {x, y, w, h}}      (plan.yerlesim)
+//   yazi            -> kalemin etiketi ya da UYG.yazilar {ad: yazi}  (plan.yazilar)
+//   kaldirma        -> kalemin secimi kalkar (Panel kalemleri'nden geri eklenir)
+const OZ_RENK = { LimeGreen: "#32cd32", Khaki: "#f0e68c", Red: "#e02020", LightGray: "#d3d3d3", MediumAquamarine: "#66cdaa" };
+const TAS_IZGARA = 4, TAS_YAPIS = 6, TAS_UST = 18, TAS_ALT = 593;
+let ozT = null, ozSon = null;
+Object.assign(UYG, { tasarim: true, gorunum: "kj", gecmis: [], ileri: [], sonDurum: null, secim: new Set(), kelSecili: 0 });
+function onizlemeIste() { clearTimeout(ozT); ozT = setTimeout(onizlemeCiz, 250); }
+
+// ---- geri al / yinele: her degisiklikten onceki durum saklanir (kalemler, yerlesim, yazilar, kelebek secimi)
+function durumAl() {
+  return JSON.stringify({ liste: UYG.liste, yerlesim: UYG.yerlesim || {}, yazilar: UYG.yazilar || {},
+    kelebek: UYG.kelebekSecili ? [...UYG.kelebekSecili] : null, elle: UYG.kelebekElle || [] });
+}
+function durumUygula(s) {
+  const d = JSON.parse(s);
+  UYG.liste = d.liste; if (UYG.mod === "yeni") UYG.analizListe = d.liste;
+  UYG.yerlesim = d.yerlesim; UYG.yazilar = d.yazilar; UYG.kelebekElle = d.elle;
+  UYG.kelebekSecili = d.kelebek ? new Set(d.kelebek) : null;
+  UYG.secim = new Set(); UYG.sonDurum = s;
+  uygCiz();
+}
+function gecmisIzle() {
+  if (!UYG.liste) { UYG.sonDurum = null; return; }
+  const s = durumAl();
+  if (UYG.sonDurum !== null && s !== UYG.sonDurum) {
+    UYG.gecmis.push(UYG.sonDurum); if (UYG.gecmis.length > 100) UYG.gecmis.shift();
+    UYG.ileri = [];
+  }
+  UYG.sonDurum = s;
+}
+function gecmisSifirla() { UYG.gecmis = []; UYG.ileri = []; UYG.sonDurum = null; aracGuncelle(); }
+function geriAl() { gecmisIzle(); if (!UYG.gecmis.length) return; UYG.ileri.push(UYG.sonDurum); durumUygula(UYG.gecmis.pop()); }
+function yinele() { gecmisIzle(); if (!UYG.ileri.length) return; UYG.gecmis.push(UYG.sonDurum); durumUygula(UYG.ileri.pop()); }
+
+function aracGuncelle() {
+  if (!$("#tGeri")) return;
+  $("#tGeri").disabled = !UYG.gecmis.length; $("#tIleri").disabled = !UYG.ileri.length;
+  const kj = UYG.gorunum === "kj", n = UYG.secim ? UYG.secim.size : 0;
+  $("#tOto").disabled = !kj;
+  $("#gorKj").classList.toggle("active", kj); $("#gorKelebek").classList.toggle("active", !kj);
+  $("#tasIpucu").hidden = !kj;
+  $("#tTam").textContent = UYG.buyuk ? "Küçült (Esc)" : "Tam ekran";
+}
+
+async function onizlemeCiz() {
+  const kutu = $("#uOnizleme"); if (!kutu) return;
+  gecmisIzle(); aracGuncelle();
+  if (!UYG.liste) { kutu.style.height = ""; kutu.innerHTML = '<div class="muted small" style="padding:10px">Sahne yüklenince burada görünür.</div>'; return; }
+  let plan;
+  try { plan = planKur(); } catch (e) { kutu.style.height = ""; kutu.innerHTML = `<div class="oz-uyari" style="padding:10px">${esc(e.message)}</div>`; return; }
+  plan.kelebekler = kelebekPlan($("#uKelebek").value.trim());
+  plan.yerlesim = UYG.yerlesim || {};
+  plan.yazilar = UYG.yazilar || {};
+  plan.uygulama = UYG.mod === "guncelle" && UYG.meta ? UYG.meta.uygulama : $("#uAd").value.trim();
+  try { ozSon = await api("/api/uygulama/onizleme", { plan }); }
+  catch (e) { kutu.style.height = ""; kutu.innerHTML = `<div class="oz-uyari" style="padding:10px">${esc(e.message)}</div>`; return; }
+  onizlemeBoya();
+}
+
+function olcekHesapla(kutu, W, H) {
+  if (UYG.buyuk) return Math.min((window.innerWidth - 60) / W, (window.innerHeight - 90) / H);
+  const ust = kutu.parentElement, cs = getComputedStyle(ust);   // ic bosluk dusulur, yoksa yatay kaydirma cikar
+  const en = (ust.clientWidth || 800) - parseFloat(cs.paddingLeft || 0) - parseFloat(cs.paddingRight || 0) - 4;
+  return Math.min(1.15, en / W);
+}
+
+function onizlemeBoya() {
+  const kutu = $("#uOnizleme"); if (!kutu) return;
+  kutu.classList.toggle("oz-buyuk", !!UYG.buyuk); $("#tasArac").classList.toggle("buyuk", !!UYG.buyuk);
+  aracGuncelle();
+  if (UYG.gorunum === "kelebek") kelebekBoya(kutu); else if (ozSon) kjBoya(kutu, ozSon);
+  ozellikCiz();
+}
+
+// ---- KJ paneli
+function kjBoya(kutu, r) {
+  const UST = 46, W = r.pencere.w, H = r.pencere.h + UST, olcek = olcekHesapla(kutu, W, H);
+  kutu.innerHTML = ""; kutu.style.height = Math.ceil(H * olcek) + "px"; kutu.style.width = Math.ceil(W * olcek) + "px";
+  const p = el("div", "oz-pencere"); p.style.width = W + "px"; p.style.height = H + "px"; p.style.transform = `scale(${olcek})`;
+  const kutuKoy = (cls, b, ust) => { const d = el("div", cls); d.style.left = b.x + "px"; d.style.top = (b.y + (ust ? UST : 0)) + "px"; d.style.width = b.w + "px"; d.style.height = b.h + "px"; return d; };
+
+  const ust = el("div", "oz-ust");
+  ust.appendChild(el("span", null, "KJ REJİ  ·  BAĞLAN"));
+  ust.appendChild(el("span", null, "GRAFİK-1  ·  BAĞLAN"));
+  const kel = el("span", null, r.kelebek ? `KELEBEK (${r.kelebek})` : "KELEBEK"); if (!r.kelebek) kel.style.color = "#999";
+  kel.style.cursor = "pointer"; kel.title = "Kelebek penceresinin önizlemesi"; kel.onclick = () => gorunumSec("kelebek"); ust.appendChild(kel);
+  const ad = el("span", null, r.uygulama || "(uygulama adı)"); ad.style.marginLeft = "auto"; ad.style.background = "transparent"; ad.style.border = "0"; ust.appendChild(ad);
+  p.appendChild(ust);
+
+  const bol = kutuKoy("oz-bolge", r.bolumler, true); bol.appendChild(el("div", "oz-b", "BÖLÜMLER")); bol.appendChild(el("div", null, "  1  Örnek (sahneden)")); p.appendChild(bol);
+  const lst = kutuKoy("oz-bolge", r.liste, true); lst.appendChild(el("div", "oz-b", "KJ LİSTESİ"));
+  const t = el("table", "oz-tablo"), hr = el("tr");
+  r.sutunlar.forEach(s => hr.appendChild(el("th", null, s))); t.appendChild(hr);
+  r.satirlar.forEach(row => { const tr = el("tr"); row.forEach(c => tr.appendChild(el("td", null, c))); t.appendChild(tr); });
+  lst.appendChild(t); p.appendChild(lst);
+  const deg = kutuKoy("oz-bolge", r.degerler, true); deg.style.background = "#e9e9e9";
+  deg.appendChild(el("div", "oz-b", "KJ DÜZENLEME")); deg.appendChild(el("div", null, "  SİL · KAYDET · YUKARI · AŞAĞI · YENİ KJ EKLE · ACİL DURUM KJ")); p.appendChild(deg);
+
+  const kum = kutuKoy("oz-kumanda", r.kumanda, true); kum.appendChild(Object.assign(el("div", "oz-b", "KUMANDA"), { style: "position:absolute;left:0;top:0;right:0" }));
+  r.kontroller.forEach(c => {
+    const sinif = c.tur === "Button" ? "oz-btn" : c.tur === "CheckBox" ? (c.ad.startsWith("cbx_bant_") || c.ad.startsWith("cbx_kul_") ? "oz-sec" : "oz-lbl") : c.tur === "Label" ? "oz-lbl" : "oz-kutu";
+    const d = el("div", "oz-k oz-tas " + sinif);
+    d.style.left = c.x + "px"; d.style.top = c.y + "px"; d.style.width = c.w + "px"; d.style.height = c.h + "px"; d.title = c.ad;
+    if (c.tur === "Button" && OZ_RENK[c.renk]) d.style.background = OZ_RENK[c.renk];
+    if (c.pasif) d.classList.add("pasif");
+    d.dataset.ad = c.ad;
+    if (c.elle) d.classList.add("oz-elle");
+    if (UYG.secim.has(c.ad)) d.classList.add("oz-secim");
+    d.onpointerdown = ev => tasBasla(ev, c, olcek, r);
+    d.ondblclick = ev => { ev.stopPropagation(); tasAdlandir(c); };
+    if (sinif === "oz-sec" && c.secili) d.classList.add("secili");
+    if (c.tur === "DataGridView") {
+      d.style.display = "block"; d.style.padding = "0";
+      const it = el("table", "oz-tablo"), ih = el("tr"); ["İSİM", "TİTR / ÜNVAN"].forEach(s => ih.appendChild(el("th", null, s))); it.appendChild(ih);
+      (r.isimler.length ? r.isimler : [["", ""]]).forEach(row => { const tr = el("tr"); row.forEach(x => { const td = el("td", null, x); td.style.background = "#f0fff0"; tr.appendChild(td); }); it.appendChild(tr); });
+      d.appendChild(it);
+    } else if (c.tur === "ComboBox") { d.textContent = (c.metin || (c.ad === "cmb_Fon" ? "FON seçimi" : c.ad.startsWith("cmb_ogegrup_") ? "listeden seçilir" : "")) + "  ▾"; }
+    else if (c.tur === "CheckBox" && sinif === "oz-lbl") { d.textContent = (c.secili ? "☑ " : "☐ ") + c.metin; d.style.fontWeight = "400"; d.style.fontSize = "11px"; }
+    else d.textContent = c.metin;
+    if (c.tur === "Label" && c.ad === "lbl_YayinTuru") d.style.color = "#8b0000";
+    if (UYG.secim.has(c.ad)) d.appendChild(el("div", "oz-tutamac"));
+    kum.appendChild(d);
+  });
+  kum.onpointerdown = () => { if (UYG.secim.size) { UYG.secim = new Set(); tasSecimGoster(); } };
+  p.appendChild(kum);
+  const tum = kutuKoy("oz-k oz-btn", r.tumunu_al, true); tum.textContent = "TÜMÜNÜ AL (F8)"; tum.style.fontSize = "16px"; p.appendChild(tum);
+  kutu.appendChild(p);
+  if (r.tasma) { const u = el("div", "oz-uyari", `Kumanda paneli çok kalabalık (${r.gerek} px, sığan 593 px): alttaki kontroller taşar. Birkaç kalemi kaldırın ya da küçültün.`);
+    u.style.position = "absolute"; u.style.left = "8px"; u.style.bottom = "4px"; u.style.background = "#fff"; u.style.padding = "2px 6px"; kutu.appendChild(u); }
+}
+
+// ---- Kelebek penceresi (KelebekForm'un yerlesimi; duzenlenmez, yalnizca gosterilir)
+function kelebekBoya(kutu) {
+  const liste = kelebekPlan($("#uKelebek").value.trim());
+  kutu.innerHTML = "";
+  if (!liste.length) {
+    kutu.style.height = ""; kutu.style.width = "";
+    kutu.innerHTML = '<div class="muted small" style="padding:14px">Uygulamaya kelebek eklenmedi. Aşağıdaki <strong>Kelebekler</strong> bölümünden ekleyince KELEBEK penceresi burada görünür.</div>';
+    return;
+  }
+  if (UYG.kelSecili >= liste.length) UYG.kelSecili = 0;
+  const secili = liste[UYG.kelSecili], adet = Math.max(2, ...liste.map(k => (k.pencereler || []).length));
+  const W = 1010, H = Math.max(430, 96 + adet * 46 + 150), olcek = olcekHesapla(kutu, W, H);
+  kutu.style.height = Math.ceil(H * olcek) + "px"; kutu.style.width = Math.ceil(W * olcek) + "px";
+  const p = el("div", "oz-pencere"); p.style.width = W + "px"; p.style.height = H + "px"; p.style.transform = `scale(${olcek})`; p.style.background = "#e0ffff";
+  const koy = (cls, x, y, w, h, metin) => { const d = el("div", cls, metin); d.style.cssText += `;position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px`; p.appendChild(d); return d; };
+  koy("oz-k oz-lbl", 12, 10, 260, 22, "KELEBEKLER");
+  const lb = koy("oz-bolge oz-kel-liste", 12, 36, 260, H - 48, ""); lb.style.overflow = "auto";
+  liste.forEach((k, i) => { const d = el("div", i === UYG.kelSecili ? "sec" : null, k.etiket); d.onclick = () => { UYG.kelSecili = i; onizlemeBoya(); }; lb.appendChild(d); });
+  const yayin = koy("oz-k oz-lbl", 288, 10, 700, 24, "YAYINDA: -"); yayin.style.color = "#8b0000"; yayin.style.fontSize = "15px";
+  const n = (secili.pencereler || []).length;
+  const bilgi = koy("oz-k oz-lbl", 288, 36, 700, 20, n ? `${n} pencere  ·  ${secili.sahne || "(yol yok)"}` : "Bu kelebekte yazı alanı yok."); bilgi.style.fontWeight = "400"; bilgi.style.color = "#666"; bilgi.style.fontSize = "12px";
+  for (let i = 0; i < adet; i++) {
+    const y = 66 + i * 46, acik = i < n, titrVar = acik && secili.pencereler[i].titr;
+    const no = koy("oz-k oz-lbl", 288, y + 4, 28, 26, (i + 1) + "."); no.style.fontSize = "16px";
+    const isim = koy("oz-k oz-kutu", 320, y, 270, 30, acik ? "isim  ▾" : ""), titr = koy("oz-k oz-kutu", 598, y, 320, 30, titrVar ? "ünvan" : ""), sil = koy("oz-k oz-btn", 926, y, 64, 30, "SİL");
+    [no, isim, sil].forEach(d => { if (!acik) d.style.opacity = ".35"; }); if (!titrVar) titr.style.opacity = ".35";
+    isim.style.color = titr.style.color = "#888";
+  }
+  const by = 66 + adet * 46 + 14;
+  koy("oz-k oz-btn", 320, by, 150, 60, "VER").style.background = OZ_RENK.LimeGreen;
+  koy("oz-k oz-btn", 478, by, 110, 60, "AL");
+  const gun = koy("oz-k oz-btn", 598, by, 200, 60, "İSİM / ÜNVAN GÜNCELLE"); if (!n) gun.classList.add("pasif");
+  koy("oz-k oz-btn", 806, by, 184, 60, "TÜMÜNÜ SİL");
+  if (secili.isim_in && secili.isim_out) koy("oz-k oz-btn", 320, by + 68, 268, 48, "İSİM VER").style.background = OZ_RENK.Khaki;
+  if (secili.isim_in && secili.isim_out && secili.titr_in && secili.titr_out) koy("oz-k oz-btn", 598, by + 68, 268, 48, "İSİM + ÜNVAN VER").style.background = OZ_RENK.Khaki;
+  const akis = { duz: "VER: yazılar gönderilir, sahne arka katmana konur · AL: katman boşaltılır", stage: "VER: sahne katmana konur, bütün animasyon baştan oynar · AL: başa sar, katmanı boşalt",
+                 director: "VER: BASA_CEK, katmana koy, IN · AL: BASA_CEK · isimler ayrı butonla girer" }[secili.akis] || "";
+  const ak = koy("oz-k oz-lbl", 288, H - 26, 700, 20, akis); ak.style.fontWeight = "400"; ak.style.fontSize = "12px"; ak.style.color = "#555";
+  kutu.appendChild(p);
+}
+
+function gorunumSec(g) { UYG.gorunum = g; UYG.secim = new Set(); onizlemeBoya(); }
+function tamEkran(ac) { UYG.buyuk = ac; onizlemeBoya(); }
+
+// ---- tasarimci islemleri
+function tasKalem(c) {
+  if (!c.kalem || !UYG.liste) return null;
+  const [g, a] = c.kalem;
+  return UYG.liste.kalemler.find(x => x.secili && x.grup === g && (g === "ozel" ? x.veri.kod === a : x.veri.anahtar === a)) || null;
+}
+
+function tasBasla(ev, c, olcek, r) {
+  ev.preventDefault(); ev.stopPropagation();
+  if (ev.target.classList.contains("oz-yaz")) return;
+  if (ev.ctrlKey) { UYG.secim.has(c.ad) ? UYG.secim.delete(c.ad) : UYG.secim.add(c.ad); UYG.birincil = c.ad; tasSecimGoster(); return; }
+  const boyut = ev.target.classList.contains("oz-tutamac");
+  const birincilDegisti = UYG.birincil !== c.ad;
+  UYG.birincil = c.ad;   // Duzenle paneli tiklanan kontrolu gosterir (ailesi birlikte secili olsa da)
+  if (!UYG.secim.has(c.ad)) {
+    // Bir kalemin butonu suruklenince AL'i, yazi kutusu ve diger parcalari da birlikte gelir; Alt basiliyken yalnizca o kontrol
+    const aile = tasAile(c.ad);
+    UYG.secim = new Set(ev.altKey || boyut || !aile ? [c.ad] : r.kontroller.filter(k => tasAile(k.ad) === aile).map(k => k.ad));
+    tasSecimGoster();
+  }
+  const sx = ev.clientX, sy = ev.clientY;
+  const bas = r.kontroller.filter(k => UYG.secim.has(k.ad)).map(k => ({ k, x: k.x, y: k.y, w: k.w, h: k.h, d: document.querySelector(`.oz-k[data-ad="${k.ad}"]`) }));
+  const diger = r.kontroller.filter(k => !UYG.secim.has(k.ad));
+  const kum = document.querySelector("#uOnizleme .oz-kumanda");
+  const kutu0 = { x: Math.min(...bas.map(b => b.x)), y: Math.min(...bas.map(b => b.y)), r: Math.max(...bas.map(b => b.x + b.w)), b: Math.max(...bas.map(b => b.y + b.h)) };
+  const sinirla = (v, a, b) => Math.max(a, Math.min(b, v));
+  const kilavuzSil = () => kum && kum.querySelectorAll(".oz-kilavuz").forEach(x => x.remove());
+  // Yapisma: secimin kenarlari diger kontrollerin kenarlarina 6 px yaklasinca oraya oturur ve pembe kilavuz cizilir
+  const yapis = (konumlar, adaylar) => {
+    let en = null;
+    konumlar.forEach(v => adaylar.forEach(a => { const f = a - v; if (Math.abs(f) <= TAS_YAPIS && (en === null || Math.abs(f) < Math.abs(en.f))) en = { f, a }; }));
+    return en;
+  };
+  let oynadi = false;
+  const mv = e => {
+    let dx = Math.round((e.clientX - sx) / olcek / TAS_IZGARA) * TAS_IZGARA, dy = Math.round((e.clientY - sy) / olcek / TAS_IZGARA) * TAS_IZGARA;
+    if (dx || dy) oynadi = true;
+    kilavuzSil();
+    if (!boyut) {
+      dx = sinirla(dx, -kutu0.x, r.kumanda.w - kutu0.r); dy = sinirla(dy, TAS_UST - kutu0.y, TAS_ALT - kutu0.b);
+      if (!e.shiftKey && kum) {
+        const yx = yapis([kutu0.x + dx, kutu0.r + dx], diger.flatMap(k => [k.x, k.x + k.w]));
+        const yy = yapis([kutu0.y + dy, kutu0.b + dy], diger.flatMap(k => [k.y, k.y + k.h]));
+        if (yx) { dx += yx.f; const g = el("div", "oz-kilavuz"); g.style.cssText = `left:${yx.a}px;top:0;width:1px;height:100%`; kum.appendChild(g); }
+        if (yy) { dy += yy.f; const g = el("div", "oz-kilavuz"); g.style.cssText = `top:${yy.a}px;left:0;height:1px;width:100%`; kum.appendChild(g); }
+      }
+    }
+    bas.forEach(b => {
+      if (boyut) { b.k.w = sinirla(b.w + dx, 24, r.kumanda.w - b.k.x); b.k.h = sinirla(b.h + dy, 18, TAS_ALT - b.k.y); }
+      else { b.k.x = b.x + dx; b.k.y = b.y + dy; }
+      if (b.d) { b.d.style.left = b.k.x + "px"; b.d.style.top = b.k.y + "px"; b.d.style.width = b.k.w + "px"; b.d.style.height = b.k.h + "px"; }
+    });
+  };
+  const up = () => {
+    window.removeEventListener("pointermove", mv);
+    kilavuzSil();
+    if (oynadi) { bas.forEach(b => { UYG.yerlesim[b.k.ad] = { x: b.k.x, y: b.k.y, w: b.k.w, h: b.k.h }; }); onizlemeIste(); }
+    else tasSecimGoster();   // yeniden cizme: kontrol degisirse ikinci tik baska ogeye gider ve cift tik hic olusmaz
+  };
+  if (birincilDegisti) ozellikCiz();
+  window.addEventListener("pointermove", mv);
+  window.addEventListener("pointerup", up, { once: true });
+}
+
+/** Secimi yerinde gosterir (ogeleri yeniden olusturmadan): cerceve ve boyut tutamaci. */
+function tasSecimGoster() {
+  document.querySelectorAll("#uOnizleme .oz-k").forEach(d => {
+    const secili = UYG.secim.has(d.dataset.ad);
+    d.classList.toggle("oz-secim", secili);
+    const t = d.querySelector(":scope > .oz-tutamac");
+    if (secili && !t) d.appendChild(el("div", "oz-tutamac"));
+    if (!secili && t) t.remove();
+  });
+  aracGuncelle();
+  if (UYG.secim.size) yanSec("ozellik");
+  ozellikCiz();
+}
+
+/** Kontrolun ait oldugu kalem (VER + AL + kutu ...): "ozel:spikerkj" gibi. Kaleme ait degilse null. */
+function tasAile(ad) {
+  const m = /^(?:btn|txt|lbl|cmb|cbx)_(ozel|oge|ogekj|ogeoto|ogegrup)_(.+?)(?:_ver|_al|_gozat)?$/.exec(ad);
+  return m ? ({ ogekj: "oge", ogeoto: "oge" }[m[1]] || m[1]) + ":" + m[2] : null;
+}
+
+/** Cift tik: butonun yazisi yerinde duzenlenir (Enter: kaydet, Esc: vazgec). */
+function tasAdlandir(c) {
+  // Plandaki bir kalemin butonuysa (bant, kulakcik, ozel, oge) kalemin etiketi; degilse o kontrolun kendi yazisi (plan.yazilar)
+  const x = tasKalem(c), d = document.querySelector(`.oz-k[data-ad="${c.ad}"]`);
+  if (!d) return;
+  if (!x && (c.tur === "DataGridView" || c.tur === "ComboBox")) { toast("Bu kontrolün yazısı uygulama çalışırken dolar; burada değiştirilemez.", true); return; }
+  UYG.yazilar = UYG.yazilar || {};
+  const g = document.createElement("input");
+  g.value = x ? x.veri.etiket : (c.metin || "").split(String.fromCharCode(10)).join(" "); g.className = "oz-yaz";
+  g.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;box-sizing:border-box;font:inherit;text-align:center;border:2px solid #1e6bff;z-index:20";
+  let bitti = false;
+  const kaydet = ok => {
+    if (bitti) return; bitti = true;
+    const v = g.value.trim();
+    if (ok && v) { if (x) x.veri.etiket = v.toLocaleUpperCase("tr-TR"); else UYG.yazilar[c.ad] = v; }
+    uygCiz();
+  };
+  g.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") kaydet(true); if (e.key === "Escape") kaydet(false); };
+  g.onblur = () => kaydet(true);
+  g.onpointerdown = e => e.stopPropagation();
+  d.appendChild(g); g.focus(); g.select();
+}
+
+// ---- sag panel: sekmeler ve DUZENLE (secili kontrolun ozellikleri)
+function yanSec(ad) {
+  document.querySelectorAll(".rj-sekme .seg-b").forEach(b => b.classList.toggle("active", b.dataset.yan === ad));
+  [["ozellik", "yanOzellik"], ["kalem", "yanKalem"], ["kelebek", "yanKelebek"], ["not", "yanNot"]].forEach(([k, id]) => ($("#" + id).hidden = k !== ad));
+}
+
+const TUR_ADI = { Button: "Buton", CheckBox: "Seçim", Label: "Etiket", TextBox: "Yazı kutusu", ComboBox: "Açılır liste", DataGridView: "Liste" };
+
+function ozellikCiz() {
+  const kutu = $("#yanOzellik"); if (!kutu) return;
+  if (kutu.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;   // yazarken bozma
+  kutu.innerHTML = "";
+  const yardim = (baslik, satirlar) => { const d = el("div", "oz-yardim"); d.appendChild(el("b", null, baslik)); const u = el("ul"); satirlar.forEach(t => u.appendChild(el("li", null, t))); d.appendChild(u); kutu.appendChild(d); };
+  if (!UYG.liste) { kutu.appendChild(el("div", "muted small", "Önce soldan bir sahne yükleyin.")); return; }
+  if (UYG.gorunum === "kelebek") {
+    yardim("Kelebek penceresi", ["Bu görünüm yalnızca gösterir; düzenlenmez.", "Kelebek eklemek ya da çıkarmak için yukarıdaki Kelebekler sekmesini kullanın.", "Listeden bir kelebeğe tıklayınca pencere sayısı ona göre değişir."]);
+    return;
+  }
+  const sec = [...(UYG.secim || [])].map(a => ozSon && ozSon.kontroller.find(k => k.ad === a)).filter(Boolean);
+  sec.sort((a, b) => (b.ad === UYG.birincil) - (a.ad === UYG.birincil));   // tiklanan kontrol basta
+  if (!sec.length) {
+    yardim("Nasıl düzenlenir", ["Soldaki panelde bir butona tıklayın; yazısı, yeri ve boyutu burada açılır.", "Sürükleyerek taşıyın. VER butonu AL'ı ve kutusuyla birlikte gelir.",
+      "Birden çok kontrol seçmek için Ctrl basılıyken tıklayın; hizalama düğmeleri burada çıkar.", "Bir butonu panelden çıkarmak için seçip \"Panelden kaldır\"a basın. Geri eklemek için Kalemler sekmesi.",
+      "Yanlış bir şey yaparsanız Geri al (Ctrl+Z)."]);
+    return;
+  }
+  const c = sec[0], kalem = tasKalem(c), aile = tasAile(c.ad), ayniAile = aile && sec.every(k => tasAile(k.ad) === aile);
+  const tekil = sec.length === 1 || ayniAile;
+  kutu.appendChild(el("div", "oz-baslik", tekil ? (TUR_ADI[c.tur] || c.tur) + (c.metin ? ": " + c.metin.split(String.fromCharCode(10)).join(" ") : "") : sec.length + " kontrol seçili"));
+  kutu.appendChild(el("div", "oz-alt", tekil ? c.ad + (sec.length > 1 ? "  (+ " + (sec.length - 1) + " parçası birlikte seçili)" : "") : sec.map(k => k.ad).join(", ")));
+
+  const form = el("div", "oz-form");
+  const alan = (etiket, deger, tam, tip) => {
+    const l = el("label", "fl" + (tam ? " tam" : "")); l.appendChild(document.createTextNode(etiket));
+    const g = el("input", "input"); g.type = tip || "text"; g.value = deger; if (tip === "number") g.step = TAS_IZGARA;
+    l.appendChild(g); form.appendChild(l); return g;
+  };
+  const yaziDuzenlenir = tekil && c.tur !== "DataGridView" && c.tur !== "ComboBox";
+  if (yaziDuzenlenir) {
+    const g = alan("Yazı", kalem ? kalem.veri.etiket : (c.metin || "").split(String.fromCharCode(10)).join(" "), true);
+    g.onchange = () => {
+      const v = g.value.trim(); if (!v) return;
+      if (kalem) kalem.veri.etiket = v.toLocaleUpperCase("tr-TR"); else { UYG.yazilar = UYG.yazilar || {}; UYG.yazilar[c.ad] = v; }
+      g.blur(); uygCiz();
+    };
+    g.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") g.onchange(); };
+  }
+  // konum: secimin tamami birlikte kayar; boyut: yalnizca tiklanan kontrol
+  const uygula = (anahtar, deger) => {
+    if (!Number.isFinite(deger)) return;
+    UYG.yerlesim = UYG.yerlesim || {};
+    if (anahtar === "x" || anahtar === "y") {
+      const fark = deger - c[anahtar];
+      sec.forEach(k => { k[anahtar] += fark; });
+    } else c[anahtar] = Math.max(anahtar === "w" ? 24 : 18, deger);
+    sec.forEach(k => {
+      k.x = Math.max(0, Math.min(ozSon.kumanda.w - k.w, k.x)); k.y = Math.max(TAS_UST, Math.min(TAS_ALT - k.h, k.y));
+      UYG.yerlesim[k.ad] = { x: k.x, y: k.y, w: k.w, h: k.h };
+    });
+    onizlemeBoya(); onizlemeIste();
+  };
+  [["Soldan (X)", "x"], ["Üstten (Y)", "y"], ["Genişlik", "w"], ["Yükseklik", "h"]].forEach(([etiket, a]) => {
+    if (!tekil && (a === "w" || a === "h")) return;
+    const g = alan(etiket, c[a], false, "number");
+    g.onchange = () => { const v = parseInt(g.value, 10); g.blur(); uygula(a, v); };
+    g.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") g.onchange(); };
+  });
+  kutu.appendChild(form);
+
+  if (sec.length > 1 && !ayniAile) {
+    kutu.appendChild(el("div", "muted small", "Hizala (boyut eşitlemede ilk seçilen ölçü alınır)"));
+    const h = el("div", "oz-hiza");
+    [["sol", "Sola"], ["sag", "Sağa"], ["ust", "Üste"], ["alt", "Alta"], ["gen", "Aynı genişlik"], ["yuk", "Aynı yükseklik"], ["yatay", "Eşit aralık"]].forEach(([tip, ad]) => {
+      const b = el("button", "btn", ad); b.type = "button"; b.onclick = () => hizala(tip); h.appendChild(b);
+    });
+    kutu.appendChild(h);
+  }
+
+  const dugmeler = el("div", "oz-dugme");
+  const elleVar = sec.some(k => (UYG.yerlesim || {})[k.ad]) || sec.some(k => (UYG.yazilar || {})[k.ad]);
+  const oto = el("button", "btn", "Otomatik yerine döndür"); oto.type = "button"; oto.disabled = !elleVar;
+  oto.onclick = () => { sec.forEach(k => { delete UYG.yerlesim[k.ad]; if (UYG.yazilar) delete UYG.yazilar[k.ad]; }); onizlemeIste(); };
+  dugmeler.appendChild(oto);
+  const kaldirilacak = sec.map(tasKalem).filter(x => x && !(x.grup === "bant" && x.veri.anahtar === ""));
+  if (kaldirilacak.length) {
+    const sil = el("button", "btn sil", "Panelden kaldır"); sil.type = "button";
+    sil.onclick = () => { kaldirilacak.forEach(x => (x.secili = false)); UYG.secim = new Set(); uygCiz(); toast("Kaldırıldı. Geri eklemek için Kalemler sekmesi ya da Geri al."); };
+    dugmeler.appendChild(sil);
+  }
+  kutu.appendChild(dugmeler);
+  if (tekil && !kalem && c.tur === "Button") kutu.appendChild(el("div", "muted small", "Bu buton şablonun sabit parçasıdır; kaldırılamaz, taşınıp boyutlandırılabilir ve yazısı değiştirilebilir."));
+  if (!yaziDuzenlenir && tekil) kutu.appendChild(el("div", "muted small", "Bu kontrolün içeriği uygulama çalışırken dolar; burada yalnızca yeri ve boyutu ayarlanır."));
+}
+
+/** Hizalama: secili kontroller (en az iki). Boyut esitlemede ilk secilen olcu alinir. */
+function hizala(tip) {
+  if (!ozSon || UYG.gorunum !== "kj") return;
+  const adlar = [...UYG.secim], sec = adlar.map(a => ozSon.kontroller.find(k => k.ad === a)).filter(Boolean);
+  if (sec.length < 2) { toast("Hizalamak için en az iki kontrol seçin (Ctrl + tık).", true); return; }
+  const ilk = sec[0], sol = Math.min(...sec.map(k => k.x)), sag = Math.max(...sec.map(k => k.x + k.w)), ust = Math.min(...sec.map(k => k.y)), alt = Math.max(...sec.map(k => k.y + k.h));
+  if (tip === "yatay") {
+    const sirali = [...sec].sort((a, b) => a.x - b.x), bosluk = (sag - sol - sirali.reduce((t, k) => t + k.w, 0)) / (sirali.length - 1);
+    let x = sol; sirali.forEach(k => { k.x = Math.round(x / TAS_IZGARA) * TAS_IZGARA; x += k.w + bosluk; });
+  } else sec.forEach(k => {
+    if (tip === "sol") k.x = sol; if (tip === "sag") k.x = sag - k.w; if (tip === "ust") k.y = ust; if (tip === "alt") k.y = alt - k.h;
+    if (tip === "gen") k.w = ilk.w; if (tip === "yuk") k.h = ilk.h;
+    k.x = Math.max(0, Math.min(ozSon.kumanda.w - k.w, k.x)); k.y = Math.max(TAS_UST, Math.min(TAS_ALT - k.h, k.y));
+  });
+  sec.forEach(k => { UYG.yerlesim[k.ad] = { x: k.x, y: k.y, w: k.w, h: k.h }; });
+  onizlemeBoya(); onizlemeIste();
+}
+
+document.addEventListener("keydown", e => {
+  if (!$("#uyg") || $("#uyg").hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "z") { e.preventDefault(); geriAl(); return; }
+  if (e.ctrlKey && (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"))) { e.preventDefault(); yinele(); return; }
+  if (e.key === "Escape") { if (UYG.buyuk) tamEkran(false); else if (UYG.secim.size) { UYG.secim = new Set(); tasSecimGoster(); } return; }
+  if (!ozSon || UYG.gorunum !== "kj") return;
+  const sec = ozSon.kontroller.filter(k => UYG.secim.has(k.ad));
+  if (!sec.length) return;
+  if (e.key === "Delete") {
+    const kalemler = sec.map(tasKalem).filter(Boolean);
+    if (!kalemler.length) { toast("Seçili kontrol plandaki bir kalemin ana butonu değil. Kaldırmak için o kalemin VER butonunu seçin.", true); return; }
+    kalemler.forEach(x => { if (!(x.grup === "bant" && x.veri.anahtar === "")) x.secili = false; });
+    UYG.secim = new Set(); uygCiz(); e.preventDefault(); return;
+  }
+  const ok = { ArrowLeft: [-TAS_IZGARA, 0], ArrowRight: [TAS_IZGARA, 0], ArrowUp: [0, -TAS_IZGARA], ArrowDown: [0, TAS_IZGARA] }[e.key];
+  if (!ok) return;
+  e.preventDefault();
+  sec.forEach(k => {
+    k.x = Math.max(0, Math.min(ozSon.kumanda.w - k.w, k.x + ok[0])); k.y = Math.max(TAS_UST, Math.min(TAS_ALT - k.h, k.y + ok[1]));
+    UYG.yerlesim[k.ad] = { x: k.x, y: k.y, w: k.w, h: k.h };
+  });
+  onizlemeBoya(); onizlemeIste();
+});
+
+window.addEventListener("resize", () => onizlemeBoya());
+document.addEventListener("input", e => { if (e.target.closest && e.target.closest("#uyg")) onizlemeIste(); });
+document.addEventListener("change", e => { if (e.target.closest && e.target.closest("#uyg")) onizlemeIste(); });
+
 // ---------------------------------------------------------------- plan + uretim
 function planKur() {
   const sec = UYG.liste.kalemler.filter(x => x.secili);
@@ -287,6 +721,8 @@ async function uret() {
     const plan = planKur();
     plan.sahne = sahne; plan.kelebek_klasoru = $("#uKelebek").value.trim();
     plan.kelebekler = kelebekPlan(plan.kelebek_klasoru);
+    plan.yerlesim = UYG.yerlesim || {};
+    plan.yazilar = UYG.yazilar || {};
     let hedef, guncelle = UYG.mod === "guncelle";
     if (guncelle) {
       hedef = $("#uMevcut").value; if (!hedef) throw new Error("Güncellenecek uygulamayı seçin.");
@@ -337,5 +773,12 @@ $("#uHedef").oninput = () => (UYG.hedefElle = !!$("#uHedef").value.trim());
 $("#btnUret").onclick = uret;
 $("#uSahne").onblur = sahneYoluDuzelt;
 $("#uKelebek").addEventListener("input", () => kelebekCiz());
+$("#tGeri").onclick = geriAl;
+$("#tIleri").onclick = yinele;
+$("#tOto").onclick = () => { UYG.yerlesim = {}; UYG.yazilar = {}; UYG.secim = new Set(); onizlemeIste(); };
+$("#tTam").onclick = () => tamEkran(!UYG.buyuk);
+$("#gorKj").onclick = () => gorunumSec("kj");
+$("#gorKelebek").onclick = () => gorunumSec("kelebek");
+document.querySelectorAll(".rj-sekme .seg-b").forEach(b => (b.onclick = () => yanSec(b.dataset.yan)));
 $("#btnKlasor").onclick = () => api("/api/uygulama/ac?what=klasor&hedef=" + encodeURIComponent(UYG.sonHedef || "")).catch(e => toast(e.message, true));
 $("#btnCozum").onclick = () => api("/api/uygulama/ac?what=cozum&hedef=" + encodeURIComponent(UYG.sonHedef || "")).catch(e => toast(e.message, true));

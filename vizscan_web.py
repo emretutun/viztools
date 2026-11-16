@@ -234,7 +234,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/style.css":
             return self._file("style.css", "text/css; charset=utf-8")
         if u.path == "/api/status":
-            info = {"engine": False, "layers": {}, "on_air": None}
+            info = {"engine": False, "layers": {}, "on_air": None, "eski": _kod_damgasi() > BASLANGIC_DAMGASI + 1}
             try:
                 with _cli() as c:
                     info["engine"] = True
@@ -327,6 +327,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": True, "scene": model["scene"]})
         if u.path == "/api/uygulama/hedef":
             return self._json({"hedef": U.varsayilan_hedef(data.get("ad", "")), "namespace": U.namespace_yap(data.get("ad", ""))})
+        if u.path == "/api/uygulama/onizleme":   # uygulama uretilmeden panelin yerlesimi
+            with _lock:
+                m, an = STATE["model"], STATE.get("analiz") or {}
+            if not m:
+                return self._json({"error": "sahne yuklu degil"}, 400)
+            plan = data.get("plan") or {}
+            for k in ("bantlar", "kulakciklar", "ozeller", "ogeler", "turler"):
+                plan.setdefault(k, [])
+            if an.get("fon") and "fon" not in plan:
+                plan["fon"] = an["fon"]
+            try:
+                return self._json(U.onizleme(plan, m))
+            except Exception as e:   # onizleme hicbir zaman uretimi engellemez
+                return self._json({"error": "onizleme hesaplanamadi: " + str(e)}, 400)
         if u.path == "/api/kelebek/via":   # arsivdeki butun kelebek sahnelerini topluca tara (engine gerekmez)
             yol = data.get("path", "")
             if not yol.lower().endswith(".via") or not os.path.isfile(yol):
@@ -378,6 +392,10 @@ class Handler(BaseHTTPRequestHandler):
                 an_kel = (STATE.get("analiz") or {}).get("kelebek_ayar")
             if an_kel and "kelebek_ayar" not in plan:
                 plan["kelebek_ayar"] = an_kel
+            with _lock:
+                an_oyn = (STATE.get("analiz") or {}).get("oynatma")
+            if an_oyn and "oynatma" not in plan:
+                plan["oynatma"] = an_oyn
             if eski_plan and an:
                 U.plani_tazele(plan, an, eski_plan)
             plan["surum"] = U.PLAN_SURUMU
@@ -415,12 +433,31 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
 
+def _kod_damgasi() -> float:
+    """viztools kaynak dosyalarinin en son degisme zamani (sunucu acikken kod guncellendi mi diye bakilir)."""
+    dosyalar = glob.glob(os.path.join(HERE, "*.py")) + glob.glob(os.path.join(HERE, "vizengine", "*.py"))         + glob.glob(os.path.join(HERE, "ogrenilen", "*.json"))
+    return max((os.path.getmtime(p) for p in dosyalar), default=0.0)
+
+
+BASLANGIC_DAMGASI = _kod_damgasi()
+
+
+class _TekSunucu(ThreadingHTTPServer):
+    allow_reuse_address = False   # ikinci bir viztools ayni kapiyi acamasin (tarayici eskisine baglanmasin)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-open", action="store_true")
     a = ap.parse_args()
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
+    try:
+        srv = _TekSunucu(("127.0.0.1", a.port), Handler)
+    except OSError:
+        print(f"viztools zaten acik (127.0.0.1:{a.port}). Onceki viztools penceresini kapatin, sonra yeniden acin.")
+        print("Eski pencere kod guncellemelerini gormez; bu yuzden ikinci pencere acilmiyor.")
+        input("Kapatmak icin Enter...")
+        return
     url = f"http://127.0.0.1:{a.port}/"
     print("viztools web:", url, "(kapatmak icin Ctrl+C)")
     if not a.no_open:

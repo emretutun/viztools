@@ -96,44 +96,72 @@
       </div>
     </div>
 
-    <div class="uyg" id="uyg" hidden>
-      <div class="uyg-form">
-        <div class="seg">
+    <div class="uyg rj" id="uyg" hidden>
+      <!-- 1) uretim seridi -->
+      <div class="rj-ust">
+        <div class="seg rj-mod">
           <button class="seg-b active" data-mod="yeni">Yeni uygulama</button>
           <button class="seg-b" data-mod="guncelle">Mevcut uygulamayı güncelle</button>
         </div>
-
-        <div class="mod-yeni">
-          <label class="fl">Uygulama adı<input id="uAd" class="input wide" placeholder="NTR Yeni Program"></label>
-          <label class="fl">Klasör<input id="uHedef" class="input wide mono"></label>
+        <div class="mod-yeni rj-alan">
+          <label class="fl">Uygulama adı<input id="uAd" class="input" placeholder="NTR Yeni Program"></label>
+          <label class="fl rj-genis">Klasör<input id="uHedef" class="input mono"></label>
         </div>
-        <div class="mod-guncelle" hidden>
-          <label class="fl">Uygulama<select id="uMevcut" class="select wide"></select></label>
-          <input id="uMevcutYol" class="input wide mono" placeholder="ya da klasör yolu yapıştırın, Enter">
-          <div class="muted small" id="uMevcutBilgi"></div>
+        <div class="mod-guncelle rj-alan" hidden>
+          <label class="fl rj-genis">Uygulama<select id="uMevcut" class="select"></select></label>
+          <label class="fl rj-genis">ya da klasör yolu (Enter)<input id="uMevcutYol" class="input mono" placeholder="C:\\...\\NTR_Program"></label>
         </div>
-
-        <label class="fl">KJ sahnesinin Graphic Hub yolu<input id="uSahne" class="input wide mono" placeholder="/SHOW_TV_2025/REJI/PROGRAM/KJ/KJ_SAHNESI"></label>
-        <div class="muted small" id="uSahneIpucu"></div>
-        <label class="fl">Kelebek klasörü <span class="muted">(isteğe bağlı)</span><input id="uKelebek" class="input wide mono" placeholder="/SHOW_TV_2025/REJI/PROGRAM/KELEBEK"></label>
-        <div id="uKelebekler"></div>
-
-        <button class="btn primary wide big" id="btnUret">Uygulamayı üret ve derle</button>
-        <div class="muted small">Sahneye hiçbir şey yazılmaz. Uygulama çalıştırılmaz, yalnızca derlenir.</div>
-
-        <div class="sonuc" id="uSonuc" hidden>
-          <pre class="out log" id="uLog"></pre>
-          <div class="row" id="uSonucBtn" hidden>
-            <button class="btn" id="btnKlasor">Klasörü aç</button>
-            <button class="btn" id="btnCozum">Visual Studio'da aç</button>
-          </div>
+        <label class="fl rj-genis">KJ sahnesinin Graphic Hub yolu<input id="uSahne" class="input mono" placeholder="/SHOW_TV_2025/REJI/PROGRAM/KJ/KJ_SAHNESI"></label>
+        <button class="btn primary big rj-uret" id="btnUret">Uygulamayı üret ve derle</button>
+      </div>
+      <div class="muted small rj-bilgi"><span id="uSahneIpucu"></span> <span id="uMevcutBilgi"></span> <span>Sahneye hiçbir şey yazılmaz; uygulama çalıştırılmaz, yalnızca derlenir.</span></div>
+      <div class="sonuc" id="uSonuc" hidden>
+        <pre class="out log" id="uLog"></pre>
+        <div class="row" id="uSonucBtn" hidden>
+          <button class="btn" id="btnKlasor">Klasörü aç</button>
+          <button class="btn" id="btnCozum">Visual Studio'da aç</button>
         </div>
       </div>
 
-      <div class="uyg-plan">
-        <div class="warn soru" id="uSorular" hidden></div>
-        <div class="muted small plan-ipucu">Panelde ne çıkacağını buradan seçin. Etiket butonda görünen yazıdır. Bir kalemin türünü değiştirmek için sağdaki seçimi kullanın.</div>
-        <div id="uPlan"><div class="empty">Önce soldan bir sahne yükleyin.</div></div>
+      <!-- 2) tasarimci: solda tuval, sagda duzenleme paneli -->
+      <div class="rj-govde">
+        <div class="rj-tuval">
+          <div class="tas-arac" id="tasArac">
+            <div class="seg tas-gor">
+              <button class="seg-b active" id="gorKj" type="button">KJ paneli</button>
+              <button class="seg-b" id="gorKelebek" type="button">Kelebek penceresi</button>
+            </div>
+            <button class="btn" id="tGeri" type="button" title="Geri al (Ctrl+Z)">↶ Geri al</button>
+            <button class="btn" id="tIleri" type="button" title="Yinele (Ctrl+Y)">↷ Yinele</button>
+            <span class="tas-ayrac"></span>
+            <button class="btn" id="tOto" type="button" title="Elle verilen bütün konum ve yazıları sil, otomatik diz">Otomatik diz</button>
+            <button class="btn" id="tTam" type="button" title="Tasarımcıyı büyüt (Esc: kapat)">Tam ekran</button>
+          </div>
+          <div id="uOnizleme" class="onizleme"><div class="muted small" style="padding:10px">Sahne yüklenince burada görünür.</div></div>
+          <div class="muted small" id="tasIpucu">Bir kontrole tıklayın; sağdaki <strong>Düzenle</strong> bölümünden yazısını, yerini ve boyutunu değiştirin. Sürükleyerek de taşıyabilir, mavi köşeden boyutlandırabilir, çift tıklayıp yazısını değiştirebilirsiniz.</div>
+        </div>
+
+        <div class="rj-yan">
+          <div class="seg rj-sekme">
+            <button class="seg-b active" data-yan="ozellik" type="button">Düzenle</button>
+            <button class="seg-b" data-yan="kalem" type="button">Kalemler <span id="dKalemOzet"></span></button>
+            <button class="seg-b" data-yan="kelebek" type="button">Kelebekler <span id="dKelebekOzet"></span></button>
+            <button class="seg-b" data-yan="not" type="button">Notlar <span id="dSoruOzet"></span></button>
+          </div>
+          <div class="rj-panel" id="yanOzellik"></div>
+          <div class="rj-panel" id="yanKalem" hidden>
+            <div class="muted small">Panelde hangi butonların çıkacağını buradan seçin. İşareti kaldırılan kalem panelden çıkar; yeniden işaretleyince geri gelir.</div>
+            <div id="uPlan"><div class="empty">Önce soldan bir sahne yükleyin.</div></div>
+          </div>
+          <div class="rj-panel" id="yanKelebek" hidden>
+            <label class="fl">Kelebek klasörü <span class="muted">(Graphic Hub yolu)</span><input id="uKelebek" class="input mono" placeholder="/SHOW_TV_2025/REJI/PROGRAM/KELEBEK"></label>
+            <div id="uKelebekler"></div>
+          </div>
+          <div class="rj-panel" id="yanNot" hidden>
+            <div class="muted small" id="notBos">Bu sahne için analiz notu yok.</div>
+            <div class="warn soru" id="uSorular" hidden></div>
+          </div>
+        </div>
       </div>
     </div>
   </main>

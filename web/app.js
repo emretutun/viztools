@@ -32,6 +32,14 @@ function hl(text, q) {
 async function refreshStatus() {
   try {
     const s = await api("/api/status");
+    // viztools acikken kodu guncellendiyse bu pencere eski kodla calisir: belirgin uyari
+    let eskiUyari = document.getElementById("eskiUyari");
+    if (s.eski && !eskiUyari) {
+      eskiUyari = document.createElement("div"); eskiUyari.id = "eskiUyari";
+      eskiUyari.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:9999;background:#b00020;color:#fff;padding:10px 16px;font-weight:600;text-align:center";
+      eskiUyari.textContent = "viztools güncellendi ama bu pencere eski kodla çalışıyor. Siyah viztools penceresini kapatıp viztools.bat'ı yeniden açın, sonra bu sayfayı yenileyin.";
+      document.body.appendChild(eskiUyari);
+    }
     $("#engineDot").className = "dot" + (s.engine ? " on" : "");
     $("#engineHint").textContent = s.engine ? (s.layers.MAIN_SCENE || "boş sahne") : "engine kapalı";
     $("#btnScan").disabled = !s.engine || s.scanning;

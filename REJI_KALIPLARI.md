@@ -35,12 +35,72 @@ Canli uygulamalara dokunulmaz; bu belge onlarin yerine gecen bilgidir.
 | Sahne her VER'de degil, yuklu degilse yuklenir | Hepsi (`SceneLoadCheck`) | Sablon `SahneyiHazirla` |
 | VER'den sonra listede bir alt satira gecilir; F7 KJ AL, F8 TUMUNU AL | Hepsi | Sablonda var |
 
+## dir_in / dir_intra / dir_out kalibi (Show Haber: `ShowHaber2016-2`)
+
+`SHOW_TV_ANAHABER` uygulamasinin kataloglari ve komut notlari okunarak cikarildi (o notlar eski yayin otomasyonunun
+Engine konsol loglarina dayaniyor). Vizrt Transition Logic eklentisi degildir (Toggle / ControlText yok): tek buyuk sahne,
+her grafigin `dir_in_X`, `dir_out_X` ve bantlarda `dir_intra_X` director'u, yazilar `edt_txt_...` alanlarinda.
+
+| Kural | Sahnede | viztools'ta |
+|---|---|---|
+| Animasyon basa sarilip devam ettirilir: `DIRECTOR*X SHOW 0.0`, `DIRECTOR*X CONTINUE` | Butun grafikler (logla dogrulandi) | `oynatma: "goster_devam"` (analiz bu kalipta kendisi secer) |
+| `STAGE START` sahne yuklendikten sonra BIR KEZ gonderilir (her animasyonda degil; dongu animasyonlari bundan sonra doner) | `StartStageOnce` | Sablon `VizrtExt.Start` |
+| Sahne ana katmana konunca stage basa sarilir: `RENDERER*MAIN_LAYER*STAGE SHOW 0.0` (yoksa sahnenin kayitli hali gorunur) | `EnsureSceneLoaded` | Sablon `SahneyiHazirla` -> `KatmaniBasaSar` |
+| Adresleme katman uzerinden: `RENDERER*MAIN_LAYER*TREE*$ad`, `RENDERER*MAIN_LAYER*STAGE*DIRECTOR*ad` (`$` yok). Artist duzenleme modunda reddedilir; On Air olmali | `VizCommands` | Sablon `VizrtExt` (yalnizca KJ sahnesi icin) |
+| AL yalnizca ekranda oldugu bilinen grafigi alir: ekranda olmayan grafigin cikisi basa sarilinca grafik bir an gorunur | `OutKj`: "Ekranda alt bant yok" | Bu kalipta zorla AL kapali (`ZorlaAl`) |
+| Bant ekrandayken yeni yazi: yazi yazilir, `dir_intra_X` oynar; sahne yaziyi kupun arka yuzune kendisi kopyalar | haber, siyah, ozel haber, sicak haber, son dakika | `turler[].degisim`; yuva gerekmez |
+| Bes bant turu ayni gizli alana yazar; once grubu gorunur yapilir | `edt_txt_haber`, `sub_edt_txt_haber_group` | Degisim director'u olan turler ayni yazi alanini alir; `turler[].gorunur` |
+| Yazi alani adindan: `dir_in_spikerkj` -> `edt_txt_spiker`, `whatsapp` -> `edt_txt_whatsapp_tel`, `yerkj` -> `edt_txt_haber_yer` | | Analiz `_edt_alani`; eslesmeyen (az sonra -> `edt_txt_akanyazi`) `ogrenilen`'den |
+| Ture ozel sag ust logo bantla girer cikar | `ozelhaberlogo`, `sicak_haber_logo`, `sondakikalogo` | Banda bagli KULAKCIK |
+| Program logosu her bantla girer, KJ AL ile cikar | `haberlogo` | `ogeler[].bantla` |
+| Logolar tek listeden verilir (LOGO VER / LOGO AL) | hbk, sbnd, neler, bih, bhd | `ogeler[].grup: "logo"`: tek acilir liste + VER / AL |
+| CANLI / YER: yer yazisi + canli etiketi birlikte | `dir_in_canli_yerkj` + `dir_in_canli` | `turler[].ek_giris`, `ek_cikis` |
+
+Varsayim (o uygulamanin notlarinda da varsayim; eski otomasyonun loguyla kesinlesir): bant turu degisince eski cikis,
+bekleme, yeni giris; alt bant AL'da logonun birlikte inmesi; muhabir ve kamera KJ'nin spikerle ayni kalipta olmasi.
+Uretilmeyenler: flot sahneleri (arka katman, `dir_in_flot` / `dir_out_flot`), ROLLCAPTION, kendi biten akan yazinin
+durum takibi, `END_TIME` okuyup animasyon suresince kilitleme.
+
+## Panel sadelestirme: her grup ayri buton degildir
+
+Canli panellerin hicbiri sahnedeki her animasyon grubuna bir buton koymaz (NTR Show: Gece Hatti, Yeni Sayfa, Magazin
+panelleri okunarak cikarildi). Analiz buna gore:
+
+| Sahnede | Canli panelde | viztools'ta |
+|---|---|---|
+| Kose etiketleri: `SICAK`, `SON_DAKIKA_KOSE`, `OZEL_HABER_KOSE`, `SON_DURUM`, `SICAK_HABER`, `KJ_AZ_SONRA_DSF_2` | Ayri buton yok. Gece Hatti'nda banda bagli isaret kutusu, Yeni Sayfa'da tek secimli radyo; ayni anda biri | KULAKCIK (tek secimli). Adi bir bandin adiyla eslesen kose o banda baglanir (`bantlar[].kulakcik`): bant secilince kendiliginden secilir |
+| Sosyal medya hesaplari: `INSTAGRAM`, `X`, `YOUTUBE`, `WHATSAPP`, `TELEFON` (`SOSYAL_MEDYA` altinda) | Gece Hatti: hesap basina yazi kutusu + VER, hepsine tek AL; biri verilince digerleri alinir | Yazisi adindan bulunur (`instagram_text`, `x_text`, `tel_text`); ozel buton, kaynak "kutu", ortak alan "sosyal" (tek AL) |
+| Donusumlu grup: `SOSYAL_MEDYA_DONUSUMLU` + tek tek platformlar | Yeni Sayfa: yalnizca "TUM SOSYAL MEDYA VER"; platform gruplari hic kullanilmaz | Donusumlu grup varsa platformlar buton olmaz |
+| Yazisi bulunamayan platform (`FACEBOOK`), ayni director'u gosteren ikinci grup (`TUM_YER_KOSE`), adi iki kez yazilmis duz kopya (`YER_KOSE_YER_KOSE`) | Kodda hic gecmez | Buton olmaz; analiz raporunda "ayri buton konmayan gruplar" diye yazar |
+| `YER_KOSE` | "YER VER" + AL, yazi `yer_text` | Ozel buton, yazisi kendi kutusundan |
+
+Eski surumle uretilmis uygulama guncellenince ozel butonlar, ogeler ve kulakciklar bu kurallarla yeniden kurulur;
+bant secimi korunur.
+
+## Fotografli grafik
+
+Fotolu telefon / isim (HT Spor `TELEFON_FOTOLU`, Haberturk `SONDK_TELEFON`): adinda FOTO gecen ya da animasyonu foto
+maskesini oynatan grup. Sahnede gizli dursa da kulakcik sayilmaz; yazilari `FOTOLU_..._ISIMLIK` / `FOTOLU_..._TITR`
+adindan, resim alani `..._IMAGE_SEC` adindan bulunur. Panelde isim listesinden okuyan VER + AL ve ustunde GOZAT olur.
+Uretilmeyenler (Haberturk'e ozel): sag / sol secimi, buyuk / kucuk, telefon ikonu, resim yokken foto grubunu gizleme.
+
+## Panel yerlesimi ve tasarimci
+
+Uretec kumanda panelini kendisi dizer (`vizengine\uretec.py` `kumanda_kontrolleri`): ustte TEKLI / CIFTLI / KJ AL,
+bant ve kulakcik secicileri, FON ve yayin satiri, ISIMLER listesi, sonra ozel butonlar ve ogeler satir satir akar.
+Panel 427 pikseli asarsa canli uygulamalardaki gibi listeler solda, kumanda sagda boydan boya durur (593 px).
+Arayuzdeki tuval ayni hesabi cizer (`onizleme`), bu yuzden gorulen panel uretilen paneldir.
+Tasarimcida elle verilen konum ve boyutlar `yerlesim`, plandaki bir kaleme bagli olmayan kontrollerin yazilari
+`yazilar` alaninda saklanir ve otomatik dizilimin ustune yazilir. Kontrol adlari kalemin kodundan turetilir
+(`btn_ozel_<kod>_ver`), bu yuzden sahne degisse de ayni kalemin konumu korunur; sahneye yeni gelen kalem otomatik
+yerine konur.
+
 ## Sahneye ozel ogrenilmis ayarlar: `ogrenilen\<sahne adi>.json`
 
 Sahneden okunamayan ama canli uygulamada bulunan ayarlar (FON dosya yollari, logo yazi alani, buton adlari,
 hangi grafigin yazisiz verildigi) burada durur. Analiz, taranan sahnenin adiyla ayni adli dosya varsa onu
 kendiliginden uygular; boylece sahne yeniden taranip sifirdan uygulama uretildiginde de ayni sonuc cikar.
-Su an: `HT_SPOR_KJ_v5.json` (NTR HTSPOR'dan), `2026_HT_KJ_V02.json` (NTR HT'den).
+Su an: `HT_SPOR_KJ_v5.json` (NTR HTSPOR'dan), `2026_HT_KJ_V02.json` (NTR HT'den), `KJ_TUM_V7.json` (Gece Hatti), `KJ_TUM_V10.json` (Yeni Sayfa), `ShowHaber2016-2.json` (Show Ana Haber).
 Bicim `vizengine\analiz.py` icinde `ogrenileni_uygula` aciklamasinda. Sahnenin adi degisirse dosya da yeniden adlandirilir.
 
 ## Uretecin henuz yapmadigi, canlida olan davranislar

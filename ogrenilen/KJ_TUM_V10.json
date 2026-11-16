@@ -1,0 +1,25 @@
+{
+  "aciklama": "Canli NTR Show / Yeni Sayfa panelinden ogrenildi (yalnizca okunarak).",
+  "ozeller": {
+    "ISIMLIK": {
+      "etiket": "İSİMLİK VER"
+    },
+    "ISIMLIK_2": {
+      "etiket": "İSİM VER"
+    },
+    "YER_KOSE": {
+      "etiket": "YER VER"
+    }
+  },
+  "ogeler": {
+    "isimlik_3": {
+      "etiket": "HABER ve KAMERAMAN"
+    },
+    "sosyal_medya_donusumlu": {
+      "etiket": "TÜM SOSYAL MEDYA"
+    },
+    "telefon_whatsapp": {
+      "etiket": "WHATSAPP TELEFON"
+    }
+  }
+}

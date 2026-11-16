@@ -100,6 +100,9 @@ def etiket(ad: str) -> str:
     return " ".join(tr.get(p, p) for p in s.replace("_", " ").split())
 
 
+_ONBELLEK: dict[str, tuple] = {}
+
+
 def adaylar(klasor: str = "") -> list[dict]:
     """
     scenes\\ altindaki taramalardan kelebek olanlar: [{..kalem.., "tarama": json yolu}].
@@ -110,9 +113,15 @@ def adaylar(klasor: str = "") -> list[dict]:
         if os.path.basename(jp).startswith("kumanda"):
             continue
         try:
-            with open(jp, encoding="utf-8") as f:
-                model = json.load(f)
-            k = kelebek_analiz(model) if "containers" in model and "scene" in model else None
+            damga = os.path.getmtime(jp)
+            if _ONBELLEK.get(jp, (None,))[0] != damga:   # onlarca tarama her istekte yeniden okunmasin
+                with open(jp, encoding="utf-8") as f:
+                    model = json.load(f)
+                k = kelebek_analiz(model) if "containers" in model and "scene" in model else None
+                _ONBELLEK[jp] = (damga, k, str(model.get("scene", {}).get("source") or "") if k else "")
+            _, k, kaynak_ham = _ONBELLEK[jp]
+            k = dict(k) if k else None
+            model = {"scene": {"source": kaynak_ham}}
         except (OSError, ValueError, KeyError):
             continue
         if not k:

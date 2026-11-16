@@ -1,0 +1,121 @@
+{
+  "aciklama": "SHOW_TV_ANAHABER uygulamasinin kataloglarindan ve komut notlarindan ogrenildi (yalnizca okunarak).",
+  "bantlar": {
+    "": {
+      "etiket": "HABER"
+    },
+    "YAS": {
+      "etiket": "SİYAH HABER"
+    },
+    "OZELHABER": {
+      "etiket": "ÖZEL HABER"
+    },
+    "SICAKHABER": {
+      "etiket": "SICAK HABER"
+    },
+    "SONDAKIKA": {
+      "etiket": "SON DAKİKA"
+    }
+  },
+  "kulakciklar": {
+    "OZELHABERLOGO": {
+      "etiket": "ÖZEL HABER"
+    },
+    "SICAK_HABER_LOGO": {
+      "etiket": "SICAK HABER"
+    },
+    "SONDAKIKALOGO": {
+      "etiket": "SON DAKİKA"
+    }
+  },
+  "turler": {
+    "CANLI_YERKJ": {
+      "ek_giris": [
+        "$dir_in_canli"
+      ],
+      "ek_cikis": [
+        "$dir_out_canli"
+      ]
+    }
+  },
+  "ozeller": {
+    "YERKJ": {
+      "etiket": "YER VER"
+    },
+    "CANLI_YERKJ": {
+      "etiket": "CANLI / YER VER"
+    },
+    "SPIKERKJ": {
+      "etiket": "SPİKER VER"
+    },
+    "MUHABIRKJ": {
+      "etiket": "MUHABİR VER"
+    },
+    "KAMERAKJ": {
+      "etiket": "KAMERA VER"
+    },
+    "WHATSAPP": {
+      "etiket": "WHATSAPP İHBAR"
+    },
+    "BIP": {
+      "etiket": "BiP İHBAR"
+    }
+  },
+  "ogeler": {
+    "haberlogo": {
+      "etiket": "Show Haber Logo",
+      "grup": "logo"
+    },
+    "hbk": {
+      "etiket": "Herkes Bunu Konuşuyor",
+      "grup": "logo"
+    },
+    "sbnd": {
+      "etiket": "Sokak Ne Diyor",
+      "grup": "logo"
+    },
+    "neler": {
+      "etiket": "Neler Oldu Neler",
+      "grup": "logo"
+    },
+    "bih": {
+      "etiket": "Bir İnsan Hikayesi",
+      "grup": "logo"
+    },
+    "bhd": {
+      "etiket": "Bu Habere Dikkat",
+      "grup": "logo"
+    },
+    "facebook_twitter": {
+      "etiket": "FACEBOOK / TWITTER"
+    },
+    "canli": {
+      "etiket": "CANLI"
+    }
+  },
+  "cikar": {
+    "ogeler": [
+      "azsonrakj"
+    ]
+  },
+  "ekle": {
+    "turler": [
+      {
+        "kod": "AZSONRAKJ",
+        "etiket": "AZ SONRA",
+        "giris": "$dir_in_azsonrakj",
+        "cikis": "$dir_out_azsonrakj",
+        "ust": "$edt_txt_akanyazi",
+        "alt": null,
+        "alan": "azsonrakj"
+      }
+    ],
+    "ozeller": [
+      {
+        "kod": "AZSONRAKJ",
+        "etiket": "AZ SONRA (AKAN YAZI)",
+        "kaynak": "liste"
+      }
+    ]
+  }
+}

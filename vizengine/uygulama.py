@@ -11,13 +11,14 @@ import os
 import re
 
 from .template import write_outputs
-from .uretec import uret, derle, dogrula, UretimHatasi  # noqa: F401
+from .uretec import uret, derle, dogrula, onizleme, UretimHatasi  # noqa: F401
 
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENES = os.path.join(KOK, "scenes")
 REPOS = os.path.join(os.path.expanduser("~"), "source", "repos")
 PLAN_ALANLARI = ("turler", "bantlar", "kulakciklar", "ozeller", "ogeler")
-PLAN_SURUMU = 4   # 4: satir bazli bant, tekil tur kodlari (eski planlarda cikis / yuva karisabiliyordu)
+PLAN_SURUMU = 5   # 5: panel sadelestirme (kose etiketleri kulakcik, sosyal medya tek AL, kopya gruplar yok), fotolu grafik
+_PLAN_SURUMU_4 = 4   # 4: satir bazli bant, tekil tur kodlari (eski planlarda cikis / yuva karisabiliyordu)
 _ESKI_PLAN_SURUMU = 3   # 2: ortak cikis, yuvalar, ozel turlerin alani; 3: metin kaynagi, kisayol, ayirac, resim, yazili oge
 
 
@@ -46,6 +47,8 @@ def taslak_plan(model: dict, an: dict, ad: str, sahne: str, kelebek: str = "", n
         plan["fon"] = an["fon"]
     if an.get("kelebek_ayar"):
         plan["kelebek_ayar"] = an["kelebek_ayar"]
+    if an.get("oynatma"):
+        plan["oynatma"] = an["oynatma"]
     return plan
 
 
@@ -56,7 +59,7 @@ def kalici_alanlar(plan: dict, eski: dict | None, model: dict | None = None) -> 
     """
     if not eski:
         return
-    for k in ("fon", "kelebekler", "kelebek_ayar"):
+    for k in ("fon", "kelebekler", "kelebek_ayar", "oynatma", "yerlesim", "yazilar"):
         if k in eski and k not in plan:
             plan[k] = eski[k]
     if model:
@@ -71,6 +74,8 @@ def plani_tazele(plan: dict, an: dict, eski: dict | None = None) -> list[str]:
     Eski surum planlari yeni reji kurallarina tasir (bir kez): ortak cikis (KJ_FULL_OUT), X_OUT, yuvalar ve
     ozel turlerin alani analizden alinir. Rejinin secimleri (hangi bant, etiketler, kalemler) degismez.
     """
+    if an.get("oynatma") and "oynatma" not in plan:
+        plan["oynatma"] = an["oynatma"]
     if an.get("kelebek_ayar") and "kelebek_ayar" not in plan:   # sahne icin ogrenilmis kelebek katmani / klibi
         plan["kelebek_ayar"] = an["kelebek_ayar"]
     surum = int((eski or plan).get("surum", 1))
@@ -104,6 +109,38 @@ def plani_tazele(plan: dict, an: dict, eski: dict | None = None) -> list[str]:
                 t["yuvalar"] = y["yuvalar"]
         if an.get("fon") and "fon" not in plan:
             plan["fon"] = an["fon"]
+    if surum < 5 and plan.get("surum") != PLAN_SURUMU:
+        # Panel sadelestirme: ozel butonlar, ogeler ve kulakciklar analizden yeniden kurulur (kopya / parca gruplar duser,
+        # kose etiketleri banda bagli kulakcik olur, sosyal medya hesaplari tek AL'i paylasir, fotolu grafik GOZAT alir).
+        # Bant secimi ve rejinin verdigi etiketler korunur.
+        etiketler = {("ozel", o["kod"]): o["etiket"] for o in plan.get("ozeller", [])}
+        etiketler.update({("oge", o["giris"]): o["etiket"] for o in plan.get("ogeler", [])})
+        etiketler.update({("kul", k["giris"]): k["etiket"] for k in plan.get("kulakciklar", [])})
+        once = (len(plan.get("ozeller", [])), len(plan.get("ogeler", [])), len(plan.get("kulakciklar", [])))
+        ogrenilmis = {("ozel", o["kod"]) for o in an.get("ozeller", []) if o.get("_ogrenilen")}
+        plan["ozeller"] = [dict(o) for o in an.get("ozeller", [])]
+        plan["ogeler"] = [dict(o) for o in an.get("ogeler", [])]
+        plan["kulakciklar"] = [dict(k) for k in an.get("kulakciklar", [])]
+        for grup, alan, anahtar in (("ozel", "ozeller", "kod"), ("oge", "ogeler", "giris"), ("kul", "kulakciklar", "giris")):
+            for x in plan[alan]:
+                x.pop("_ogrenilen", None)
+                if (grup, x[anahtar]) in etiketler and not an.get("_ogrenilen_var"):
+                    x["etiket"] = etiketler[(grup, x[anahtar])]
+        an_bant = {b["anahtar"]: b for b in an.get("bantlar", [])}
+        kul_anahtar = {k["anahtar"] for k in plan["kulakciklar"]}
+        for b in plan.get("bantlar", []):
+            bagli = an_bant.get(b["anahtar"], {}).get("kulakcik")
+            if bagli in kul_anahtar:
+                b["kulakcik"] = bagli
+        bant_kod = {k for b in plan.get("bantlar", []) for k in (b["tek"], b["cift"], b.get("alt_satir")) if k}
+        ozel_kod = {o["kod"] for o in plan["ozeller"]}
+        plan["turler"] = [t for t in plan.get("turler", []) if t["kod"] in bant_kod and t["kod"] not in ozel_kod] + \
+                         [dict(t) for t in an["turler"] if t["kod"] in ozel_kod]
+        eksik = bant_kod - {t["kod"] for t in plan["turler"]}
+        plan["turler"] += [dict(t) for t in an["turler"] if t["kod"] in eksik]
+        simdi = (len(plan["ozeller"]), len(plan["ogeler"]), len(plan["kulakciklar"]))
+        if once != simdi:
+            notlar.append(f"panel sadelestirildi: ozel buton {once[0]} -> {simdi[0]}, oge {once[1]} -> {simdi[1]}, kulakcik {once[2]} -> {simdi[2]}")
     if surum < 3:   # metin kaynagi, kisayol, ayirac, resim, yazili oge: plan vermediyse analizden
         for t in plan.get("turler", []):
             y = yeni_tur.get(t["kod"]) or {}

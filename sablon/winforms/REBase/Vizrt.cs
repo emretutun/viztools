@@ -60,7 +60,8 @@ namespace __NS__
             ConnectionEvents();
 
             tmr_tick_Viz.Interval = 1000;
-            tmr_tick_Viz.Enabled = true;
+            tmr_tick_Viz.Enabled = VizrtExt.Dokum == null;
+            MainForm.FormClosed += (_, _) => tmr_tick_Viz.Dispose();
             tmr_tick_Viz.Tick += new System.EventHandler(this.tmr_tick_VizTick);
 
             //heartbeat = true;   // bu false olursa, heartbeat mesajları gidip gelmez ama kontrolsüz kopmalar 1sn değil 20sn de farkedilir.

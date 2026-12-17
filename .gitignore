@@ -5,3 +5,9 @@ samples/*.via
 scenes/
 .viztools_ui.json
 .viztools_web.json
+
+# Visual Studio ve .NET
+bin/
+obj/
+.vs/
+*.user

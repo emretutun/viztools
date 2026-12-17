@@ -1,5 +1,98 @@
 # viztools
 
+## Uygulama oluşturma
+
+1. [uygulama_olustur.bat](uygulama_olustur.bat) dosyasını açın. Oluşturucu Engine bağlantısı kurmadan çalışır.
+2. **Kaynak → Kayıtlı projeler** bölümünde önceden okunan bir proje seçin. Yeni bir proje için **.via arşivi → Program klasörünü aç** yolunu kullanın. Tek sahne için **Önceki taramalar** bölümünde adıyla arama yapabilirsiniz.
+3. Program adlarını, KJ sürümlerini ve **Sahneleri seç** listesini kontrol edin. **Açılış yap** ile ilk programı seçin. Kayıtlı projelerde bandı tanınmayan KJ sahneleri başlangıçta işaretlenmez.
+4. **Tasarıma geç** düğmesine basın. Uygulama adını ve çıktı klasörünü kontrol edin. **Üret ve derle** ile Windows projesini oluşturun. Aynı adlı bir klasör varsa oluşturucu yeni bir klasör önerir.
+5. **Çıktı klasörünü aç** düğmesine basın ve **Prova_Ac.bat** dosyasını çalıştırın. Bu kısayol derlenen masaüstü uygulamasını çevrimdışı açar. Verdiğiniz komutları **Komutları gör** ile inceleyebilirsiniz. Prova sırasında yaptığınız içerik değişiklikleri çıkışta silinir.
+
+Üst menüdeki **Prova**, seçili KJ sahnesinin web simülasyonudur. Oluşturulan masaüstü uygulamasının bütün ekranlarını görmek için **Prova_Ac.bat** kullanın.
+
+### Visual Studio'da tasarımı düzenleme
+
+Yeni bir çıktı klasörüne üretin. Çözümü (`.slnx` veya `.sln`) Visual Studio'da açın, derleyin ve Çözüm Gezgini'nde aşağıdaki dosyalardan birini seçip **Shift + F7** tuşlarına basın. Tasarımı açmak için uygulamayı çalıştırmanız gerekmez.
+
+| Dosya | Düzenlenebilen bölüm |
+|---|---|
+| `Main.cs` | Ana pencere, KJ editörü, hızlı giriş, açılış programının kumanda düğmeleri |
+| `GrafikForm.cs` | Grafik penceresi, sekme alanı ve motor durumu |
+| `GrafikSayfasi.cs` | Grafik listesi, içerik alanı ve VER / AL düğmeleri |
+| `GrafikAlani.cs`, `SkorSatiri.cs` | Grafik metinleri ve skor satırlarının ortak tasarımı |
+| `KelebekForm.cs` | Kelebek araması, liste, önizleme ve kumanda |
+| `KelebekSatiri.cs`, `KelebekAciklama.cs`, `KelebekTelefon.cs` | İsim ve ünvan satırı, açıklama metni ve telefon fotoğrafı |
+
+Örneğin tüm skor satırlarındaki artı düğmesini büyütmek için **SkorSatiri.cs** tasarımını açın. Kontrollerin `Name`, `Tag` ve olay bağlantılarını koruyun. Sahneye bağlı sekmeler, tekrarlanan satır sayısı, tablo hücreleri, saha dizilişi ve diğer programların kumanda tuşları çalışma sırasında oluşturulur. Sonucu görmek için yeniden derleyip **Prova_Ac.bat** ile açın.
+
+Normal sahne güncellemesi Designer dosyalarını korur. Ana formun son üretilen halinin özeti proje içindeki `.viztools/Main.Designer.sha256` dosyasında tutulur. Ana form elle değişmişse veya bu dosya yoksa yerleşim yenilemesi de ana formu atlar ve rapora yazar. Bu durumda yeni düğmeleri karşılaştırmak için ayrı klasöre üretin. Eski projelerin ana formu otomatik olarak yeni tasarıma taşınmaz.
+
+## Prova
+
+1. [prova.bat](prova.bat) dosyasını açın. Panel `http://127.0.0.1:8766` adresinde simülasyonla başlar. **Engine’i kontrol et** düğmesine basana kadar bağlantı kurmaz.
+2. **Sahne** bölümünde bir `.via` seçip **Tek sahne aç** düğmesine basın. **Prova** sekmesine geçin. İlk KJ işleminde araç ortak komut motorunu geçici klasörde .NET 8 SDK ile derler. Arşivden gelen metinler veri olarak işlenir. Graphic Hub yolu, Engine ve veritabanı gerekmez.
+3. Bantta üst satırı yazıp **VER** ile başlayın. İçeriği değiştirin, alt satırı doldurun, sonra temizleyin. **GÜNCELLE**, **AL**, **Tümünü al** ve **Geri al** ile komut sırasını kontrol edin. Döküm en son adım üstte gösterilir. İndirilen dosya kronolojiktir.
+4. **Uygulama → Sorular** altında belirsiz metin yollarını ve yuva davranışını seçebilirsiniz. Kararlar sahne adıyla `ogrenilen/` klasöründe yerel JSON olarak saklanır. Aynı adlı sahnelerde seçimlerinizi kontrol edin. Yeni kararlarla prova planı değişirse geçmiş sıfırlanır.
+5. **Görüntü kontrolü** ile aynı boyutta iki PNG veya JPEG seçin. Bir kanalın mutlak farkı toleransı aşarsa piksel kırmızı gösterilir. Kareler tarayıcıda kalır. Bu araç ekranı kendiliğinden kaydetmez.
+
+### KJ paneli
+
+**Uygulama → KJ paneli** görünümünde oluşturulacak masaüstü ekranını inceleyin. Yeni uygulamalarda solda bölüm araması ve hızlı giriş, ortada KJ listesi ve seçili satırın editörü, sağda yayın kumandası bulunur. Editördeki değişiklikler tabloya yansır. Kalıcı kayıt için **KAYDET** kullanın.
+
+Standart düzende tek satırlı bantlarda **SADECE VERİ** açık bant seçildiğinde kullanılabilir. Çift satırlı bantlarda **TEKLİ KJ VER** ve **ÇİFTLİ KJ VER** yer alır. **Prova** sekmesinde grafik adını arayıp işlemlerin ürettiği komutları simülasyonda kontrol edebilirsiniz.
+
+### Grafik penceresini çevrimdışı deneme
+
+[grafik_prova.bat](grafik_prova.bat) kayıtlı örnek projeden spor, kelebek, açıklama, telefon, Flot ve eleme ekranlarını üretir. Başka bir proje için `python grafik_prova.py <tarama-klasörü>` kullanın. Python ve .NET 8 SDK gereklidir. Bu denemede ağ istemcisi derlenmez. F12 ile üretilen komutları inceleyebilirsiniz. Değişiklikler kapanınca silinir.
+
+Fikstür tablosunda bir maç seçip sağdan tekli fikstür veya sonuç ekranına aktarın. Puan durumunda ilk sayfa açılınca ikinci sayfa etkinleşir. Dizilişte İlk 11'den aktarım yapılabilir. Bir oyuncuyu diğerinin üzerine sürüklemek listedeki ad ve numaraları değiştirir. Saha çizimi yerel bir önizlemedir. Koordinat göndermez. Açıklama ekranında fotoğraflı ve fotoğrafsız sürümler arasında geçerken metin aktarılır. Görseller elle seçilir. Maç, skor, saat ve kadro için harici canlı veri alınmaz.
+
+Üretilen normal WinForms uygulamasında GRAFİK-1 gerçek komut gönderebilir. Sayfa, resim, katman ve animasyon davranışını test çıkışında ayrıca kontrol edin. Bağımsız çıkış animasyonu olmayan grafiklerde AL katmanı boşaltır.
+
+### Transition Logic
+
+**Sahne → Önceki taramalar → ShowHaber2016-2 → Prova** yolunu izleyin. HABER verin, metni değiştirin ve **SADECE VERİ** ile **TEKRAR VER** işlemlerinin komutlarını karşılaştırın. SON DAKİKA kartında açık bandın metnini kopyalayıp VER ve AL işlemlerini deneyin. [Analiz ve ayarlar](TRANSITION_LOGIC.md)
+
+### Yerel Viz Engine ile görüntü testi
+
+1. Viz Artist’te test sahnesini ana katmanda açın. Engine komut portu yalnızca `127.0.0.1:6100` olarak kullanılabilir. Prova sahne yüklemez veya kaydetmez.
+2. Panelde aynı sahnenin arşivini açıp **Prova** sekmesinde bir kart seçin. **Engine’i kontrol et** ile sahne adını ve ON AIR durumunu okuyun. Planda sahne yolu varsa o da karşılaştırılır. FLOT gibi dış bir kart seçtiyseniz ilgili dış sahneyi Artist’te açın.
+3. Çıkışın test için ayrıldığından emin olun. **Komut gönderimini aç** ile boş bir işlem geçmişi başlar. Yeni VER, AL ve kısayol işlemleri açık sahneyi değiştirir. Önceki simülasyon gönderilmez. Engine yanıtı görüntünün doğru olduğunu kanıtlamaz. Artist’te sonucu izleyin.
+4. Gerçek bekleme süreleri uygulanır. Otomatik AL için Prova sekmesini açık tutun. Sahne veya ON AIR durumu değişirse gönderim durur. Bağlantı kesilirse komutlar otomatik tekrarlanmaz. Son komut çalışmış olabilir, görüntüyü kontrol edin.
+5. Testi bitirirken önce açık grafikleri alın, ardından **Simülasyona dön** düğmesine basın. Bu düğme çıkış komutu göndermez. Farklı bir sahne için yeniden kontrol gerekir.
+
+Yerel gönderimde kayıtlı sahne ayarları kullanılır. Özel JSON denemeleri, geçmişi geri alma ve elle zaman ilerletme simülasyonda kullanılabilir. Görsel yolu yerel disk biçiminde olmalıdır. Ham komut ve başka Engine adresi kabul edilmez. Tamamen çevrimdışı çalışmak için `python -B -X utf8 vizscan_web.py --offline --port 8766` kullanın.
+
+### HT Spor denemesi
+
+`samples/HT_SPOR_KJ_v5.via` açıldığında [haber profili](reji.haber.json) ve sahneye kayıtlı eşlemeler birlikte kullanılır. Özel dosya seçmeniz gerekmez.
+
+1. Tekli A, tekli B, çiftli C/D, tekli E verin. Değişimde iki yazı yuvasını, renkleri ve fonu kontrol edin.
+2. Bant, program logosu ve isimliği açın. Bant kartındaki **AL** sonrası logo ve isimlik kalır. Bandı yeniden verip **F7** ile üçünü birlikte alın. **F8** kilit süresi dolmuş alanların çıkışlarını çağırır.
+3. Ürün yerleştirmeyi açın. İki saniye sonra bant verin. Yazı çıkmalı, 300 ms beklenmeli ve otomatik çıkış iptal olmalı. Ürünü tekrar açıp prova saatini 10000 ms ilerletin. Bu kez otomatik çıkışı görmelisiniz. Hızlı basışı denemek için işlem aralığını 200 ms yapın ve ardından 2000 ms'ye geri alın.
+4. Lokasyon ve program logosunda ikinci VER grafiği alır. İsimden telefona geçişte 250 ms, fotolu telefonu yenilerken 650 ms ve 250 ms beklenir. Kestirmeler Prova panelinde düğme olarak, üretilen uygulamada logo düğmesinin sağ tık menüsünde görünür.
+5. **FLOT** kartında motoru seçin. Görsel modunda başlık ve dosya yolunu, DVE modunda başlık ve metni girin. **SONRAKİ SAYFA** seçili içeriği günceller. Mod veya motor değiştirmeden önce **AL** kullanın. Dış sahne hedefleri KJ arşivinden doğrulanamaz. Prova görsel dosyasını açmaz.
+
+Bu davranış, giriş scriptinde bulunan kaynakların aynı geçişte birden çok hedefe kopyalanmasıyla tanınır. Varsayılan seçim **Yalnızca prova**. Yeni WinForms uygulamasına almak için **Uygulama → Sorular → Uygulamaya ekle** seçimini kullanın. Üretilen uygulamada **SAYFALAR** düğmesinden veya **GRAFİK → Sayfalar** menüsünden açılır. Üretilen çalıştırılabilir dosya normal kullanımda gerçek Viz komutu gönderebilir. Çevrimdışı test için prova panelinde kalın.
+
+### Kapsam ve karşılaştırma
+
+Prova ve WinForms, KJ için aynı komut motorunu kullanır. Prova saati her işlemden önce seçilen süre kadar, işlem içinde de komut beklemeleri kadar ilerler. Tarayıcıda beklemek saati ilerletmez. Tasarım ekranındaki yerleşim değişiklikleri, fiziksel bağlantılar ve animasyonun görünümü simülasyona dahil değildir. Özel reji JSON'unu **Prova** içinde seçmek yalnızca o oturumu etkiler. [Ortak kuralları inceleyin](REJI_KURALLARI.md).
+
+Yerel model, kayıtlı dökümlerdeki benzer girişlerden rol önerir. Öneri için en az iki farklı örneğin aynı yönde oy vermesi gerekir. Model kendiliğinden operatör yanıtı kaydetmez. Ayrıntılı analiz ve denetim raporları `scenes/` altında oluşturulur. Script kaynakları ve ham eylemler yeni tarama JSON'una eklenmez.
+
+Yerel örnekler varsa aşağıdaki komutlar karşılaştırmayı ve testleri çalıştırır.
+
+```powershell
+python -B -X utf8 karsilastir.py samples/HT_SPOR_KJ_v5.via samples/ht2026.via samples/seperator.via --rapor scenes/PROVA_RAPORU.md
+python -B -X utf8 -m unittest discover -s tests
+node tests/prova_web.js
+```
+
+Raporda ilk tablo kayıtlı taramaları kullanıcı yanıtları olmadan ölçer. Arşiv tablolarında yerel tercihler açıktır. `0/0` ölçülebilir örnek bulunmadığını gösterir.
+
+## Uygulama üretimi
+
 Viz Engine sahnesinden **C# WinForms reji kumanda uygulaması** üreten araç.
 
 Viz Artist'te açık bir KJ sahnesine bakar, içindeki grafiklerden (bantlar, kulakçıklar,
@@ -11,8 +104,47 @@ Uygulamanın sahneyi nasıl sürdüğü (hangi animasyon ne zaman oynar, AL ne g
 telefon nasıl değişir) canlıda çalışan reji uygulamalarının kodu okunarak çıkarıldı:
 [REJI_KALIPLARI.md](REJI_KALIPLARI.md).
 
-Sahneye, engine'e ve veritabanına **hiçbir şey yazmaz**; yalnızca okur ve yalnızca
-bu bilgisayardaki engine'e (127.0.0.1) bağlanır.
+Sahne tarayıcısı yalnızca okur. Prova panelinde açıkça etkinleştirilen yerel gönderim, açık sahneye metin, görsel ve animasyon komutları yollar. Veritabanı bağlantısı kullanılmaz.
+
+## .via arşivini çevrimdışı inceleme
+
+Engine bağlantısı kurmadan arşivdeki her sahnenin özetini veya tek bir director'ın
+doğrudan bağlı kanallarını, olaylarını ve action metinlerini görebilirsiniz.
+
+~~~powershell
+python via_incele.py samples/ht2026.via
+python via_incele.py samples/ht2026.via --scene 2026_HT_KJ_dev2
+python via_incele.py samples/HT_SPOR_KJ_v5.via --director KJ_TEK_1
+python via_incele.py samples/HT_SPOR_KJ_v5.via --davranis md
+python via_incele.py samples/HT_SPOR_KJ_v5.via --davranis json
+~~~
+
+`--davranis` yalnızca arşiv içindeki bağlantıları kullanır. Karşılıklı SHOW START
+gruplarını, script ile veri kopyalamayı ve bazı koşullu çıkışları listeler.
+Komut hedefi tekil olduğunda bile Engine üzerindeki çalışma sonucu bilinmez.
+Rapor ham komut metinleri içerebilir. Python tarafındaki karşılığı
+`vizengine.davranis.davranis_analizi(model)` olup detaylı model gerektirir.
+
+Python tarafında `read_via(dosya, scene=ad, details=True)["details"]` ile
+scripts, plugins, tracks, actions, events ve warnings alanları gelir.
+Komut satırında aynı veriler için `--detay` kullanılır. Bu çıktı script kaynakları
+ve kurum içi bağlantı bilgileri içerebilir. Varsayılan tarama bunları kaydetmez.
+
+Etiketler örnek arşivlerden çıkarıldı. Okunan zamanlar kanalın kendi zamanlarıdır.
+Offset, alt director, script ve olayların etkisiyle oynatma süresi değişebilir.
+Olay kodları ham olarak korunur. Her olay bir stop noktası sayılmaz.
+Position kanalındaki sayıyı doğrudan XYZ koordinatı olarak kullanmayın.
+İnceleme hiçbir script veya action çalıştırmaz.
+
+## Ortak reji kuralları
+
+**Uygulama → Klasör, sahne ve reji → Reji kuralları → JSON dosyasından yükle**
+yoluyla [reji.ornek.json](reji.ornek.json) dosyasını seçebilirsiniz. Komut satırında
+mevcut `vizapp.py` komutuna `--reji reji.ornek.json` ekleyin.
+
+Üretici ayarları `kumanda.json` içindeki `reji` bölümüne kopyalar. Çalışan panel
+kuralları derlenmiş C# dosyasından kullanır. Dosyayı değiştirirseniz güncellemede
+yeniden seçin. [Profil seçimi ve ayarların açıklaması](REJI_KURALLARI.md).
 
 ## Kurulum
 
@@ -69,7 +201,7 @@ Elle verilen konumlar ve yazılar plana (`kumanda.json`: `yerlesim`, `yazilar`) 
 uygulamayı bu değerlerle yazar ve uygulama güncellenirken geri yüklenir. Yalnızca sağdaki KUMANDA
 paneli düzenlenir; KJ listesi, bölümler ve üst çubuk sabittir. Kelebek penceresi yalnızca gösterilir.
 
-### Program klasöründen tam uygulama (.via arşivi)
+### Program klasöründen çok programlı reji uygulaması (.via arşivi)
 
 Bir programın bütün reji sahnelerinden tek uygulama çıkarmak için:
 
@@ -77,12 +209,35 @@ Bir programın bütün reji sahnelerinden tek uygulama çıkarmak için:
 2. **1 Sahne** adımında arşivin yolunu yazıp **Program klasörünü aç**'a basın. Araç `REJI` klasörünü bulur ve alt
    klasörleri (KJ, KELEBEKLER, GRAFIKLER, CANLI_MAC_YAYIN, DRIFT ...) içlerindeki sahnelerle listeler.
 3. Her klasörden kullanılacak sahneleri işaretleyin, **Seçilen sahneleri oku**'ya basın. Araç her sahneyi türüne ayırır:
-   - **KJ sahnesi**: alt bandı olan ve adında KJ geçen sahne (`HT_SPOR_KJ_v5`); uygulamanın ana panelidir. Birden fazla
-     sürüm varsa birini seçersiniz, seçilmeyenler uygulamaya girmez. KJ klasöründeki diğer sahneler (canlı skor, flot,
-     seçim bandı ...) grafik sayılır ve GRAFİK penceresinde KJ sekmesinde çıkar.
+   - **KJ sahnesi** her programın ana panelini belirler. Araç alt bandı tanınan sahneleri önerir. KJ adını taşıyan
+     ancak bandı çözülemeyen sahneler için uyarı verir. Bunları grafik listesinden çıkarabilirsiniz.
    - **Kelebekler**: GRAFİK penceresinin KELEBEK sekmesi.
    - **Diğer sahneler**: GRAFİK penceresinde, klasörünün adını taşıyan sekme (GRAFIKLER, CANLI MAC YAYIN ...).
-4. **Bu sahnelerle devam et** → Denetim → Uygulama → **Üret ve derle**.
+4. **Reji programları** altında ilk programa ad verin ve KJ seçin. **Program ekle** ile aynı KJ'yi farklı
+   grafiklerle kullanabilir veya her programa ayrı KJ atayabilirsiniz. **Diğer KJ klasörlerini ekle** her
+   klasörden bir sürüm önerir. Ortak grafik ve kelebekler paylaşılır, programa özel alt klasörler ayrılır.
+   **Sahneleri seç** listesini kontrol edin. **Açılış yap** ilk paneli değiştirir.
+5. **Bu sahnelerle devam et** → Denetim → Uygulama → **Üret ve derle**. Tasarımcı ve Sorular açılış programını
+   düzenler. Diğer programların kumandası kendi taramasından ve sahne için saklanan yanıtlardan oluşturulur.
+   Yeniden üretirken ek programların `scenes` altındaki JSON taramalarını saklayın.
+
+**Çevrimdışı deneme** için [reji_prova.bat](reji_prova.bat) dosyasını açın. Bu kısayol kayıtlı `scenes/_proje`
+taramalarını kullanır. Her KJ içeren klasörde numarası en yüksek olan tanınmış sürümü önerir. Program alt
+klasörlerinin kendi grafikleri o programda, ortak grafik ve kelebekler aynı REJI ağacında açılır. Web'de seçtiğiniz
+özel düzeni denemek için ürettiğiniz EXE'yi `/prova` ile çalıştırın. Üstteki mavi menüden programı değiştirin,
+bir KJ verin, F7 ile alın ve **Komutları gör** düğmesine basın. Prova verileri kapanışta silinir.
+Tüm örneklerin komut kontrolü için `python reji_prova.py --kontrol` kullanılabilir.
+
+**Normal kullanımda** program değiştirmeden önce kaydedin, otomatik bağlantıları kapatın ve iki motorun
+bağlantısını kesin. Program değişimi kendi başına AL veya sahne yükleme komutu göndermez. Tek programlı
+uygulamanın verileri `ShowData` altında kalır. Birden fazla programda ad ve sahne yolundan türetilen
+`ShowData/Programlar/<kimlik>` klasörleri kullanılır. Ad veya yol değişirse eski klasör korunur ve yeni
+bir liste açılır. Önceki liste kendiliğinden taşınmaz.
+
+Şablonun dayandığı iki projede de KJ ve grafik çıkışları, program seçimi ve kelebek paneli var. Haber
+uygulamasında program seçimi KJ hedefini değiştiriyor. Spor uygulamasında ayrı maç ve kadro ekranları var,
+bazı sekmeler kapalı. Bu şablon seçilen sahnelerden panel ve sekmeleri kurar. KJ ve GRAFİK-1 motorlarını
+kullanır. Üçüncü motoru, haber akışı ve spor veri servislerini, özel program geçişlerini otomatik kurmaz.
 
 Üretilen uygulamada **GRAFİK** butonu sekmeli bir pencere açar. Grafik sekmelerinde soldan sahne ve grafik seçilir
 (PUAN DURUMU, MAÇ FİKSTÜR, İLK 11 ...), ortadaki tabloda yazı alanları doldurulur, **VER / AL / YAZILARI GÜNCELLE**
@@ -271,9 +426,9 @@ python vizapp.py --sahne /YOL/KJ_SAHNESI --hedef <uygulama klasoru> --guncelle [
 ```
 Kurulum ve devir: `DEVIR.md`. Claude için iş akışı: `skill\vizrt-reji\SKILL.md` (`kur.bat` kurar).
 
-## Güvenlik (kodla zorlanır)
+## Salt okunur tarama istemcisi
 
-- Yalnızca `127.0.0.1` / `localhost` / `::1` adresine bağlanır; başka host reddedilir.
+- Yalnızca `127.0.0.1` adresine bağlanır. Diğer adresler reddedilir.
 - Yalnızca fiili `GET`, `GET_*`, `IS_*` olan komutlar gönderilir. `SET`, `START`, `STOP`,
   `LOAD`, `SAVE`, `DELETE`, `SET_OBJECT` vb. hepsi gönderilmeden reddedilir.
 - Graphic Hub'dan yol ile sahne çekme (`SCENE*/HT/...*TREE GET`) kapalıdır; yalnızca

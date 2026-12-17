@@ -20,6 +20,13 @@ namespace __NS__
         public string Etiket { get; init; } = "";
         public string Sahne { get; init; } = "";
         public string Akis { get; init; } = "duz";
+        public int Adet { get; init; }
+        public string Bolum { get; init; } = "";
+        public string? AciklamaIsim { get; init; }
+        public string? AciklamaTitr { get; init; }
+        public string? Yazi { get; init; }
+        public string? YaziGelis { get; init; }
+        public string? Foto { get; init; }
         public IReadOnlyList<KelebekPencere> Pencereler { get; init; } = Array.Empty<KelebekPencere>();
         public string? Giris { get; init; }
         public string? BasaCek { get; init; }

@@ -90,10 +90,6 @@ namespace __NS__
             if (btn_GrafikBaglan.BackColor == Color.Maroon && cbx_GrafikAc.Checked && !string.IsNullOrWhiteSpace(cmb_GrafikIp.Text))
                 VizGrafik.AutoConnectControl(cmb_GrafikIp.Text);
 
-            // Reji kopuksa liste basliklari yanip soner (NTR Show davranisi)
-            Color renk = (!VizReji.isConnected && lbl_KjBaslik.BackColor == Color.SeaGreen) ? Color.Red : Color.SeaGreen;
-            lbl_KjBaslik.BackColor = renk;
-            lbl_BolumBaslik.BackColor = renk;
         }
 
         // =====================================================================
@@ -104,7 +100,7 @@ namespace __NS__
 
         private void CerceveyiBoya()
         {
-            Color c = aktif ? Color.Red : Color.Gray;
+            Color c = aktif ? Color.FromArgb(14,115,94) : Color.FromArgb(159,174,186);
             pnl_Cerceve1.BackColor = pnl_Cerceve2.BackColor = pnl_Cerceve3.BackColor = pnl_Cerceve4.BackColor = c;
         }
 

@@ -19,6 +19,10 @@ async function uygYukle() {
     UYG.sahneDamga = MODEL.scene.scanned_at;
     UYG.sorular = r.sorular; UYG.kararlar = r.kararlar || []; UYG.uygulamalar = r.uygulamalar; UYG.repos = r.repos; UYG.analizListe = r.liste;
     UYG.sahneAdi = r.sahne_adi;
+    if (!$("#uAd").value.trim() && UYG.mod==="yeni") {
+      $("#uAd").value=r.sahne_adi.replaceAll("_"," ")+" Reji";
+      $("#uAd").oninput();
+    }
     UYG.kelebekAday = r.kelebek_adaylari || [];
     UYG.viaDosyalari = r.via_files || [];
     UYG.kelebekSecili = null;   // null: henuz dokunulmadi (guncellemede plandakiler secili gelir)
@@ -49,6 +53,10 @@ function kararCiz() {
   kutu.appendChild(el("div", "muted small", acik
     ? `Araç ${acik} noktada tahmin yürüttü. Tahmin doğruysa işaretli seçeneğe, değilse doğrusuna tıklayın. Yanıtınız bu sahneyle saklanır; sahneyi yeniden taradığınızda bir daha sorulmaz.`
     : "Bütün sorular yanıtlandı. Yanıtlar bu sahneyle saklanıyor; sahneyi yeniden taradığınızda da geçerli olur."));
+  const diger = el("details");
+  const oncelikli = k => !k.yanitlandi && (k.guven !== "yuksek" || k.id.startsWith("yuva:"));
+  const ek = kararlar.filter(k => !oncelikli(k)).length;
+  diger.appendChild(el("summary", null, "Güçlü tahminler ve yanıtlar (" + ek + ")"));
   kararlar.forEach(k => {
     const kart = el("div", "karar" + (k.yanitlandi ? " tamam" : ""));
     const bas = el("div", "karar-b");
@@ -56,6 +64,7 @@ function kararCiz() {
     bas.appendChild(el("span", "karar-r", k.yanitlandi ? "yanıtladınız" : "tahmin"));
     kart.appendChild(bas);
     kart.appendChild(el("div", "karar-s", k.soru));
+    if (k.model) kart.appendChild(el("div", "muted small", "Benzer sahnelerin önerisi · " + k.model.sinif + " · " + k.model.kaynak.join(", ")));
     const sec = el("div", "karar-sec");
     k.secenekler.forEach(s => {
       const b = el("button", "karar-o" + (s.deger === k.secili ? " secili" : ""), s.etiket);
@@ -70,8 +79,9 @@ function kararCiz() {
       geri.type = "button"; geri.onclick = () => yanitVer(k.id, null);
       kart.appendChild(geri);
     }
-    kutu.appendChild(kart);
+    (oncelikli(k) ? kutu : diger).appendChild(kart);
   });
+  if (ek) kutu.appendChild(diger);
 }
 
 async function yanitVer(id, deger) {
@@ -91,10 +101,11 @@ async function yanitVer(id, deger) {
 
 async function modDegistir(mod) {
   UYG.mod = mod; gecmisSifirla();
+  rejiHazirla();
   document.querySelectorAll(".rj-mod .seg-b").forEach(b => b.classList.toggle("active", b.dataset.mod === mod));
   document.querySelectorAll(".mod-yeni").forEach(x => (x.hidden = mod !== "yeni"));
   document.querySelectorAll(".mod-guncelle").forEach(x => (x.hidden = mod !== "guncelle"));
-  $("#btnUret").textContent = mod === "yeni" ? "Uygulamayı üret ve derle" : "Uygulamayı güncelle ve derle";
+  $("#btnUret").textContent = mod === "yeni" ? "Üret ve derle" : "Güncelle ve derle";
   if (mod === "yeni") { UYG.liste = UYG.analizListe; UYG.meta = null; UYG.kelebekSecili = null; UYG.yerlesim = {}; UYG.yazilar = {}; uygCiz(); return; }
   await mevcutKontrol();
   if (!$("#yanNot").hidden) yanSec("ozellik");   // guncellemede soru sorulmaz: bos sekmede kalma
@@ -106,6 +117,7 @@ async function mevcutKontrol() {
   try {
     const r = await api("/api/uygulama/kontrol", { hedef });
     UYG.liste = r.liste; UYG.meta = r.plan; gecmisSifirla();
+    rejiHazirla(r.plan.reji);
     UYG.yerlesim = Object.assign({}, r.plan.yerlesim || {});
     UYG.yazilar = Object.assign({}, r.plan.yazilar || {});   // uygulamanin kayitli elle yerlesimi
     if (!UYG.yolEngineden) $("#uSahne").value = r.plan.sahne || $("#uSahne").value;
@@ -163,7 +175,27 @@ function anaBantYap(x) {
   x.veri.anahtar = ""; x.secili = true;
 }
 
+function uygulamaOzeti() {
+  const proje=projeGecerli();
+  const p=proje || UYG.meta;
+  $("#uBaslik").textContent=proje?.ad || UYG.meta?.program_adi || UYG.sahneAdi || "Uygulama tasarımı";
+  $("#uOzet").textContent=(1+(p?.programlar||[]).length)+" program · "+
+    (p?.grafikler||[]).length+" grafik · "+planKelebekler().length+" kelebek"+(p?.programlar?.length?" (açılış)":"");
+  $("#uProgramlar").hidden=!proje || PROJE.sonuc!==proje.secim || $("#projeSonuc").hidden;
+  const yeni=UYG.mod==="yeni";
+  const yol=yeni ? $("#uHedef").value : $("#uMevcut").value;
+  $("#uKonum").textContent=yol ? "Çıktı klasörü  ·  "+yol : (yeni?"Klasör uygulama adına göre belirlenir.":"Güncellenecek uygulamayı seçin.");
+  $("#uYolDegis").hidden=!yeni;
+}
+$("#uProgramlar").onclick=()=>{
+  sayfaSec("sahne");
+  $("#proje").hidden=false;
+  $("#sayfaSahne").scrollTop=0;
+};
+$("#uYolDegis").onclick=()=>{ayrintiAc(true); $("#uHedef").focus();};
+
 function uygCiz() {
+  uygulamaOzeti();
   onizlemeIste();
   kelebekCiz();
   const so = $("#uSorular");
@@ -229,7 +261,7 @@ const kid = k => k.sahne || ("elle/" + k.anahtar);
 
 function kelebekSecim() {
   if (UYG.kelebekSecili) return UYG.kelebekSecili;
-  const plandaki = (UYG.meta && UYG.meta.kelebekler || []).map(kid);
+  const plandaki = projeGecerli() ? [] : (UYG.meta && UYG.meta.kelebekler || []).map(kid);
   return UYG.kelebekSecili = new Set(plandaki);
 }
 
@@ -256,13 +288,14 @@ function kelebekCiz() {
   const pr = projeGecerli();
   if (pr) {
     const d = el("div", "proje-ozet");
-    d.appendChild(el("b", null, "Program klasöründen eklenenler"));
+      d.appendChild(el("b", null, "Açılış programı · " + pr.ad));
+      pr.programlar.forEach(p=>d.appendChild(el("div","small",p.ad+" · "+p.sahne.split("/").pop()+" · "+p.grafikler.length+" grafik, "+p.kelebekler.length+" kelebek")));
     d.appendChild(el("div", "small", "KELEBEK sekmesi: " + (pr.kelebekler.length ? pr.kelebekler.length + " sahne" : "yok")));
     [...new Set(pr.grafikler.map(g => g.klasor))].forEach(k =>
       d.appendChild(el("div", "small", k + " sekmesi: " + pr.grafikler.filter(g => g.klasor === k).map(g => g.etiket).join(", "))));
-    d.appendChild(el("div", "muted small", "Üretilen uygulamada GRAFİK butonu bu sekmelerle açılır. Değiştirmek için 1 Sahne adımında klasörü yeniden okuyun."));
+    d.appendChild(el("div", "muted small", "GRAFİK penceresindeki sekmeleri değiştirmek için Programları düzenle düğmesini kullanın."));
     kutu.appendChild(d);
-    $("#dKelebekOzet").textContent = (kelebekSecim().size + pr.kelebekler.length + pr.grafikler.length) || "";
+    $("#dKelebekOzet").textContent = planKelebekler().length || "";
   }
   kutu.appendChild(el("div", "muted small",
     "viztools Graphic Hub klasörünü okuyamaz; klasör yolu yalnızca sahne yolunu kurmak içindir. Kelebekleri üç yoldan biriyle ekleyin: " +
@@ -329,12 +362,17 @@ function kelebekCiz() {
 }
 
 /** Program klasorunden gelen sahneler (app.js: projeUygula): kelebekler ve grafik sekmeleri plana eklenir. */
-function projeGecerli() { return UYG.proje && MODEL && MODEL.scene.name === UYG.proje.kj ? UYG.proje : null; }
+function projeGecerli() {
+  const p=UYG.proje, s=MODEL?.scene;
+  return p && s && p.kj===s.name && p.damga===s.scanned_at && (!s.path || p.sahne===s.path) ? p : null;
+}
 function projeEkleri(plan) {
   const p = projeGecerli(); if (!p) return;
   const var_ = new Set((plan.kelebekler || []).map(k => (k.sahne || k.anahtar).toLowerCase()));
   plan.kelebekler = (plan.kelebekler || []).concat(p.kelebekler.filter(k => !var_.has((k.sahne || k.anahtar).toLowerCase())));
   plan.grafikler = p.grafikler;
+  plan.program_adi = p.ad;
+  plan.programlar = p.programlar;
 }
 
 function kelebekPlan(klasor) {
@@ -354,7 +392,7 @@ function kelebekPlan(klasor) {
 //   yazi            -> kalemin etiketi ya da UYG.yazilar {ad: yazi}  (plan.yazilar)
 //   kaldirma        -> kalemin secimi kalkar (Panel kalemleri'nden geri eklenir)
 const OZ_RENK = { LimeGreen: "#32cd32", Khaki: "#f0e68c", Red: "#e02020", LightGray: "#d3d3d3", MediumAquamarine: "#66cdaa" };
-const TAS_IZGARA = 4, TAS_YAPIS = 6, TAS_UST = 18, TAS_ALT = 593;
+const TAS_IZGARA = 4, TAS_YAPIS = 6, TAS_UST = 18, TAS_ALT = 704;
 let ozT = null, ozSon = null;
 Object.assign(UYG, { tasarim: true, gorunum: "kj", gecmis: [], ileri: [], sonDurum: null, secim: new Set(), kelSecili: 0 });
 function onizlemeIste() { clearTimeout(ozT); ozT = setTimeout(onizlemeCiz, 250); }
@@ -436,7 +474,7 @@ function grafikPencereBoya(kutu) {
   if (planKelebekler().length) sekmeler.push("Kelebek");
   [...new Set(grafikler.map(g => g.klasor))].forEach(k => sekmeler.push(k));
   if (!sekmeler.length) { kelebekBoya(kutu); return; }
-  if (!sekmeler.includes(UYG.grSekme)) UYG.grSekme = sekmeler[0];
+  if (!sekmeler.includes(UYG.grSekme)) UYG.grSekme = grafikler[0]?.klasor || sekmeler[0];
   if (UYG.grSekme === "Kelebek") kelebekBoya(kutu); else grafikSayfaBoya(kutu, grafikler.filter(g => g.klasor === UYG.grSekme));
   const serit = el("div", "oz-sekme");
   sekmeler.forEach(a => { const b = el("button", a === UYG.grSekme ? "sec" : null, a); b.type = "button"; b.onclick = () => { UYG.grSekme = a; onizlemeBoya(); }; serit.appendChild(b); });
@@ -446,72 +484,74 @@ function grafikPencereBoya(kutu) {
 }
 
 function grafikSayfaBoya(kutu, sahneler) {
-  kutu.innerHTML = "";
-  UYG.grSecim = UYG.grSecim || {};
-  const sec = UYG.grSecim[UYG.grSekme] = UYG.grSecim[UYG.grSekme] || { s: 0, g: 0 };
-  if (sec.s >= sahneler.length) sec.s = 0;
-  const sahne = sahneler[sec.s]; if (sec.g >= sahne.gruplar.length) sec.g = 0;
-  const grup = sahne.gruplar[sec.g];
-  const W = 1486, H = 700, olcek = olcekHesapla(kutu, W, H);
-  kutu.style.height = Math.ceil(H * olcek) + "px"; kutu.style.width = Math.ceil(W * olcek) + "px";
-  const p = el("div", "oz-pencere"); p.style.width = W + "px"; p.style.height = H + "px"; p.style.transform = `scale(${olcek})`; p.style.background = "#fff";
-  const koy = (cls, x, y, w, h, metin) => { const d = el("div", cls, metin); d.style.cssText += `;position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px`; p.appendChild(d); return d; };
-  const serit = (x, y, w, metin) => koy("oz-serit", x, y, w, 24, metin);
-  const liste = (x, y, w, h, kalemler, secili, tikla) => {
-    const l = koy("oz-zebra", x, y, w, h, "");
-    kalemler.forEach((ad, i) => { const d = el("div", i === secili ? "sec" : null, ad); d.onclick = () => tikla(i); l.appendChild(d); });
-  };
-  const k = 6, sol = 300, sag = 384;
-  let y = k;
-  if (sahneler.length > 1) {
-    const sh = Math.min(sahneler.length * 30 + 3, 153);
-    serit(k, y, sol, "SAHNELER");
-    liste(k, y + 24, sol, sh, sahneler.map(s => s.etiket), sec.s, (i) => { sec.s = i; sec.g = 0; onizlemeBoya(); });
-    y += 24 + sh + k;
-  }
-  serit(k, y, sol, "GRAFİKLER");
-  liste(k, y + 24, sol, H - y - 24 - k, sahne.gruplar.map(g => g.etiket), sec.g, (i) => { sec.g = i; onizlemeBoya(); });
-
-  const sx = W - sag - k; let ry = k;
-  if (sahne.resim) {
-    serit(sx, ry, sag, "ÖNİZLEME");
-    const r = koy("oz-resim", sx, ry + 24, sag, sag * 9 / 16, ""); const img = el("img"); img.src = resimAdresi(sahne.resim); img.alt = "Sahnenin önizleme resmi"; r.appendChild(img);
-    ry += 24 + sag * 9 / 16 + k + 2;
-  }
-  const yb = koy("oz-k oz-lbl", sx, ry, 200, 20, "YAYINDAKİ:"); yb.style.fontSize = "13px";
-  koy("oz-yayin", sx, ry + 22, sag, 32, " -");
-  ry += 62;
-  const yari = (sag - k) / 2;
-  const ver = koy("oz-k oz-btn", sx, ry, yari, 46, "VER"); ver.style.background = OZ_RENK.LimeGreen; ver.style.fontSize = "18px";
-  const al = koy("oz-k oz-btn", sx + yari + k, ry, yari, 46, "AL"); al.style.background = "#c0c0c0"; al.style.fontSize = "18px";
-  const gun = koy("oz-k oz-btn", sx, ry + 52, yari, 34, "GÜNCELLE"); gun.style.background = OZ_RENK.LimeGreen; if (!grup.alanlar.length) gun.classList.add("pasif");
-  const orn = koy("oz-k oz-btn", sx + yari + k, ry + 52, yari, 34, "SAHNEDEKİ YAZILAR"); orn.style.background = "#c0c0c0"; orn.style.fontSize = "11px";
-  const sif = koy("oz-k oz-btn", sx + yari + k, ry + 100, yari, 26, "SIFIRLA"); sif.style.background = "#ffff00"; sif.style.fontSize = "11px";
-  const yol = koy("oz-k oz-lbl", sx, ry + 134, sag, 30, sahne.sahne || ""); yol.style.fontWeight = "400"; yol.style.fontSize = "11px"; yol.style.color = "#666";
-
-  const ox = k + sol + k, ow = sx - ox - k;
-  serit(ox, k, ow, "YAZILAR  ·  " + grup.etiket);
-  const alan = koy("oz-bolge", ox, k + 24, ow, H - 24 - 2 * k, ""); alan.style.overflow = "auto"; alan.style.background = "#fff";
-  const ic = el("div"); ic.style.cssText = "position:relative"; alan.appendChild(ic);
-  const n = grup.alanlar.length, gen = ow - 24, sutun = n > 12 && gen > 640 ? 2 : 1, sw = gen / sutun, etiket = Math.min(250, sw * 2 / 5), satirSayisi = Math.ceil(n / sutun) || 1;
-  ic.style.height = (16 + satirSayisi * 32) + "px";
-  grup.alanlar.forEach((a, i) => {
-    const s = Math.floor(i / satirSayisi), r = i % satirSayisi, x = 6 + s * sw, yy = 8 + r * 32;
-    const l = el("div", "oz-alan-ad", a.ad.replace(/_/g, " ").toLocaleUpperCase("en-US")); l.style.cssText = `position:absolute;left:${x}px;top:${yy + 3}px;width:${etiket - 6}px;height:22px`;
-    const t = el("div", "oz-alan-kutu", a.ornek || ""); t.style.cssText = `position:absolute;left:${x + etiket}px;top:${yy}px;width:${sw - etiket - 10}px;height:26px`;
-    ic.appendChild(l); ic.appendChild(t);
-  });
-  if (!n) { const b = el("div", "oz-alan-ad", "Bu grafikte yazı alanı yok. VER ile girer, AL ile çıkar."); b.style.cssText = "position:absolute;left:10px;top:12px;text-align:left;color:#666"; ic.appendChild(b); }
+  const W=1486, H=700, olcek=olcekHesapla(kutu,W,H);
+  kutu.replaceChildren();
+  kutu.style.height=Math.ceil(H*olcek)+"px";
+  kutu.style.width=Math.ceil(W*olcek)+"px";
+  const p=el("div","oz-pencere oz-grafik");
+  p.style.cssText="width:"+W+"px;height:"+H+"px;transform:scale("+olcek+")";
   kutu.appendChild(p);
+  const tum=[...sahneler].sort((a,b)=>b.gruplar.length-a.gruplar.length)
+    .flatMap(s=>s.gruplar.map(g=>({s,g})));
+  if(!tum.length) return;
+  const bolumler=[...new Set(tum.map(t=>t.g.bolum||""))];
+  UYG.grSecim ||= {};
+  const sec=UYG.grSecim[UYG.grSekme] ||= {};
+  if(!bolumler.includes(sec.bolum)) sec.bolum=bolumler[0];
+  const liste=tum.filter(t=>(t.g.bolum||"")===sec.bolum);
+  const {s,g}=liste[sec.g] || liste[0];
+  const bar=el("div","gr-bar");
+  if(bolumler.length>1) for(const ad of bolumler) {
+    const b=el("button",ad===sec.bolum?"sec":"",ad||"Diğer"); b.type="button";
+    b.onclick=()=>{sec.g=0;sec.bolum=ad;onizlemeBoya();}; bar.appendChild(b);
+  }
+  const sol=el("div","gr-pane"), govde=el("div","gr-pane"), sag=el("div","gr-pane");
+  p.append(bar,sol,govde,sag);
+  sol.appendChild(el("h3",null,"GRAFİKLER   /   "+liste.length));
+  liste.forEach((t,i)=>{
+    const b=el("button",t.g===g?"sec":"",t.g.ad==="SAHNE"?t.s.etiket:t.g.etiket);
+    b.type="button";
+    if(sahneler.length>1 && t.g.ad!=="SAHNE") b.appendChild(el("small",null,t.s.etiket));
+    b.onclick=()=>{sec.g=i;onizlemeBoya();}; sol.appendChild(b);
+  });
+  govde.appendChild(el("h3",null,g.etiket+"   /   "+g.alanlar.length+" alan"));
+  const form=el("div","gr-form"), matris=new Map(), kolonlar=new Set();
+  govde.appendChild(form);
+  for(const a of g.alanlar){
+    const es=a.ad.match(/^(.*?)(?:SIRA|SATIR) (\d+)(?: (.*))?$/);
+    if(es) {
+      const yon=es[1].trim().match(/(?:^| )(EV|DEP|SOL|SAG)$/)?.[1]||"";
+      const kol=(yon+" "+(es[3]||"DEĞER")).trim().replace(/ ALTERNATIF$/,"");
+      const no=es[2]+(a.ad.endsWith(" ALTERNATIF")?"*":"");
+      if(!matris.has(no)) matris.set(no,new Map());
+      if(!matris.get(no).has(kol)) {
+        matris.get(no).set(kol,a.ornek||""); kolonlar.add(kol); continue;
+      }
+    }
+    const f=el("div",a.ad==="YAZI"||a.ornek?.length>70?"uzun":"",a.ad);
+    f.appendChild(el("span",null,a.ornek||"")); form.appendChild(f);
+  }
+  if(matris.size) {
+    const table=el("table","oz-tablo");
+    const row=(tag,v)=>{const r=el("tr"); for(const c of v)r.appendChild(el(tag,null,c));table.appendChild(r);};
+    row("th",["#",...kolonlar]);
+    for(const [no,m] of matris)row("td",[no,...[...kolonlar].map(k=>m.get(k)||"")]);
+    govde.appendChild(table);
+  }
+  govde.appendChild(el("p","muted",s.sahne));
+  sag.append(el("h3",null,"KUMANDA"),el("p",null,"Tasarım önizlemesi"),
+    el("div","gr-ver",g.sayfalar?.length?"VER  1. SAYFA":"VER"),el("div","gr-btn","AL"),el("div","gr-btn","VERİ GÜNCELLE"));
+  (g.sayfalar||[]).forEach((_,i)=>sag.appendChild(el("div","gr-btn","VER  "+(i+2)+". SAYFA")));
+  (g.resimler||[]).forEach(a=>sag.appendChild(el("div","gr-btn",a.ad)));
+  if(s.resim){const img=el("img");img.src=resimAdresi(s.resim);img.alt=s.etiket;img.style.width="100%";sag.appendChild(img);}
 }
-
-// ---- KJ paneli
 function kjBoya(kutu, r) {
   const UST = 46, W = r.pencere.w, H = r.pencere.h + UST, olcek = olcekHesapla(kutu, W, H);
   kutu.innerHTML = ""; kutu.style.height = Math.ceil(H * olcek) + "px"; kutu.style.width = Math.ceil(W * olcek) + "px";
   const p = el("div", "oz-pencere"); p.style.width = W + "px"; p.style.height = H + "px"; p.style.transform = `scale(${olcek})`;
   const kutuKoy = (cls, b, ust) => { const d = el("div", cls); d.style.left = b.x + "px"; d.style.top = (b.y + (ust ? UST : 0)) + "px"; d.style.width = b.w + "px"; d.style.height = b.h + "px"; return d; };
 
+  p.classList.add("oz-reji");
   const ust = el("div", "oz-ust");
   ust.appendChild(el("span", null, "KJ REJİ  ·  BAĞLAN"));
   ust.appendChild(el("span", null, "GRAFİK-1  ·  BAĞLAN"));
@@ -520,21 +560,33 @@ function kjBoya(kutu, r) {
   const ad = el("span", null, r.uygulama || "(uygulama adı)"); ad.style.marginLeft = "auto"; ad.style.background = "transparent"; ad.style.border = "0"; ust.appendChild(ad);
   p.appendChild(ust);
 
-  const bol = kutuKoy("oz-bolge", r.bolumler, true); bol.appendChild(el("div", "oz-b", "BÖLÜMLER")); bol.appendChild(el("div", null, "  1  Örnek (sahneden)")); p.appendChild(bol);
+  const bol = kutuKoy("oz-bolge", r.bolumler, true);
+  bol.append(el("div","oz-b","BÖLÜMLER"),el("div","oz-sat","ARA"),el("div","oz-aktif","1　 Örnek (sahneden)"));
+  p.appendChild(bol);
   const lst = kutuKoy("oz-bolge", r.liste, true); lst.appendChild(el("div", "oz-b", "KJ LİSTESİ"));
   const t = el("table", "oz-tablo"), hr = el("tr");
   r.sutunlar.forEach(s => hr.appendChild(el("th", null, s))); t.appendChild(hr);
   r.satirlar.forEach(row => { const tr = el("tr"); row.forEach(c => tr.appendChild(el("td", null, c))); t.appendChild(tr); });
   lst.appendChild(t); p.appendChild(lst);
-  const deg = kutuKoy("oz-bolge", r.degerler, true); deg.style.background = "#e9e9e9";
-  deg.appendChild(el("div", "oz-b", "KJ DÜZENLEME")); deg.appendChild(el("div", null, "  SİL · KAYDET · YUKARI · AŞAĞI · YENİ KJ EKLE · ACİL DURUM KJ")); p.appendChild(deg);
+  const deg = kutuKoy("oz-bolge", r.degerler, true);
+  const hizli = kutuKoy("oz-bolge", {...r.degerler,x:r.bolumler.x,w:r.bolumler.w}, true);
+  const alan = (ad, metin) => {
+    const d = el("div","oz-sat",ad); d.appendChild(el("span",null,metin || "")); return d;
+  };
+  deg.append(el("div","oz-b","SEÇİLİ KJ     /     01"),el("div","oz-sat","↑　↓　　SİL　　KAYDET"),
+    alan(r.cift ? "Üst satır" : "KJ metni", r.ornek?.satir1));
+  hizli.append(el("div","oz-b","HIZLI GİRİŞ"),el("div","oz-sat","□　ACİL DURUM KJ"),alan(r.cift ? "Üst satır" : "KJ metni"));
+  if (r.cift) { deg.appendChild(alan("Alt satır",r.ornek?.satir2)); hizli.appendChild(alan("Alt satır")); }
+  deg.appendChild(alan("Yeni tür", "YENİ KJ EKLE"));
+  p.append(deg,hizli);
 
-  const kum = kutuKoy("oz-kumanda", r.kumanda, true); kum.appendChild(Object.assign(el("div", "oz-b", "KUMANDA"), { style: "position:absolute;left:0;top:0;right:0" }));
+  const kum = kutuKoy("oz-kumanda", r.kumanda, true);
+  kum.appendChild(el("div","oz-b","YAYIN KUMANDASI"));
   r.kontroller.forEach(c => {
     const sinif = c.tur === "Button" ? "oz-btn" : c.tur === "CheckBox" ? (c.ad.startsWith("cbx_bant_") || c.ad.startsWith("cbx_kul_") ? "oz-sec" : "oz-lbl") : c.tur === "Label" ? "oz-lbl" : "oz-kutu";
     const d = el("div", "oz-k oz-tas " + sinif);
     d.style.left = c.x + "px"; d.style.top = c.y + "px"; d.style.width = c.w + "px"; d.style.height = c.h + "px"; d.title = c.ad;
-    if (c.tur === "Button" && OZ_RENK[c.renk]) d.style.background = OZ_RENK[c.renk];
+    if (c.tur === "Button" && c.renk==="LimeGreen") d.classList.add("oz-yesil");
     if (c.pasif) d.classList.add("pasif");
     d.dataset.ad = c.ad;
     if (c.elle) d.classList.add("oz-elle");
@@ -550,15 +602,19 @@ function kjBoya(kutu, r) {
     } else if (c.tur === "ComboBox") { d.textContent = (c.metin || (c.ad === "cmb_Fon" ? "FON seçimi" : c.ad.startsWith("cmb_ogegrup_") ? "listeden seçilir" : "")) + "  ▾"; }
     else if (c.tur === "CheckBox" && sinif === "oz-lbl") { d.textContent = (c.secili ? "☑ " : "☐ ") + c.metin; d.style.fontWeight = "400"; d.style.fontSize = "11px"; }
     else d.textContent = c.metin;
+    if (!r.cift && c.ad==="btn_tek_ver" && c.metin==="TEKLİ KJ VER") d.textContent="KJ VER";
+    if (!r.cift && c.ad==="btn_cift_ver" && c.metin==="ÇİFTLİ KJ VER") {
+      d.textContent="SADECE VERİ"; d.classList.remove("oz-yesil");
+    }
     if (c.tur === "Label" && c.ad === "lbl_YayinTuru") d.style.color = "#8b0000";
     if (UYG.secim.has(c.ad)) d.appendChild(el("div", "oz-tutamac"));
     kum.appendChild(d);
   });
   kum.onpointerdown = () => { if (UYG.secim.size) { UYG.secim = new Set(); tasSecimGoster(); } };
   p.appendChild(kum);
-  const tum = kutuKoy("oz-k oz-btn", r.tumunu_al, true); tum.textContent = "TÜMÜNÜ AL (F8)"; tum.style.fontSize = "16px"; p.appendChild(tum);
+  const tum = kutuKoy("oz-k oz-btn oz-hepsi", r.tumunu_al, true); tum.textContent = "TÜMÜNÜ AL (F8)"; tum.style.fontSize = "16px"; p.appendChild(tum);
   kutu.appendChild(p);
-  if (r.tasma) { const u = el("div", "oz-uyari", `Kumanda paneli çok kalabalık (${r.gerek} px, sığan 593 px): alttaki kontroller taşar. Birkaç kalemi kaldırın ya da küçültün.`);
+  if (r.tasma) { const u = el("div", "oz-uyari", "Alt kontrollere kumandayı kaydırarak ulaşabilirsiniz.");
     u.style.position = "absolute"; u.style.left = "8px"; u.style.bottom = "4px"; u.style.background = "#fff"; u.style.padding = "2px 6px"; kutu.appendChild(u); }
 }
 
@@ -572,8 +628,8 @@ function kelebekBoya(kutu) {
     return;
   }
   if (UYG.kelSecili >= liste.length) UYG.kelSecili = 0;
-  const secili = liste[UYG.kelSecili], adet = Math.max(2, ...liste.map(k => (k.pencereler || []).length));
-  const W = secili.resim ? 1474 : 1010, H = Math.max(430, 96 + adet * 46 + 150), olcek = olcekHesapla(kutu, W, H);
+  const secili = liste[UYG.kelSecili], alan = Math.max(...liste.map(k => (k.pencereler || []).length * 46 + (k.yazi ? 184 : k.foto ? 72 : 0)));
+  const W = secili.resim ? 1474 : 1010, H = Math.max(430, 270 + alan), olcek = olcekHesapla(kutu, W, H);
   kutu.style.height = Math.ceil(H * olcek) + "px"; kutu.style.width = Math.ceil(W * olcek) + "px";
   const p = el("div", "oz-pencere"); p.style.width = W + "px"; p.style.height = H + "px"; p.style.transform = `scale(${olcek})`; p.style.background = "#e0ffff";
   const koy = (cls, x, y, w, h, metin) => { const d = el("div", cls, metin); d.style.cssText += `;position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px`; p.appendChild(d); return d; };
@@ -586,22 +642,42 @@ function kelebekBoya(kutu) {
   liste.forEach((k, i) => { const d = el("div", i === UYG.kelSecili ? "sec" : null, k.etiket); d.onclick = () => { UYG.kelSecili = i; onizlemeBoya(); }; lb.appendChild(d); });
   koy("oz-yayin", 288, 10, 702, 26, " YAYINDAKİ: -");
   const n = (secili.pencereler || []).length;
-  const bilgi = koy("oz-k oz-lbl", 288, 36, 700, 20, n ? `${n} pencere  ·  ${secili.sahne || "(yol yok)"}` : "Bu kelebekte yazı alanı yok."); bilgi.style.fontWeight = "400"; bilgi.style.color = "#666"; bilgi.style.fontSize = "12px";
-  for (let i = 0; i < adet; i++) {
-    const y = 66 + i * 46, acik = i < n, titrVar = acik && secili.pencereler[i].titr;
+  const bilgi = koy("oz-k oz-lbl", 288, 36, 700, 20, `${secili.adet || n} pencere  ·  ${n ? "" : "Yazı alanı yok  ·  "}${secili.sahne || "(yol yok)"}`); bilgi.style.fontWeight = "400"; bilgi.style.color = "#666"; bilgi.style.fontSize = "12px";
+  if (n) {
+    koy("oz-serit", 320, 66, 270, 24, "PENCERE  /  İSİM");
+    koy("oz-serit", 598, 66, 392, 24, "ÜNVAN");
+  }
+  for (let i = 0; i < n; i++) {
+    const y = 94 + i * 46, titrVar = secili.pencereler[i].titr;
     const no = koy("oz-k oz-lbl", 288, y + 4, 28, 26, (i + 1) + "."); no.style.fontSize = "16px";
-    const isim = koy("oz-k oz-kutu", 320, y, 270, 30, acik ? "isim  ▾" : ""), titr = koy("oz-k oz-kutu", 598, y, 320, 30, titrVar ? "ünvan" : ""), sil = koy("oz-k oz-btn", 926, y, 64, 30, "SİL");
-    [no, isim, sil].forEach(d => { if (!acik) d.style.opacity = ".35"; }); if (!titrVar) titr.style.opacity = ".35";
+    const isim = koy("oz-k oz-kutu", 320, y, 270, 30, "isim  ▾"), titr = koy("oz-k oz-kutu", 598, y, 320, 30, titrVar ? "ünvan" : "");
+    koy("oz-k oz-btn", 926, y, 64, 30, "SİL");
+    if (!titrVar) titr.style.opacity = ".35";
     isim.style.color = titr.style.color = "#888";
   }
-  const by = 66 + adet * 46 + 14;
+  const y = 94 + n * 46;
+  if (secili.yazi) {
+    koy("oz-serit", 320, y, 670, 24, "AÇIKLAMA");
+    if (secili.aciklama_isim) koy("oz-k oz-kutu", 320, y + 30, 270, 28, "Açıklama sahibinin adı");
+    if (secili.aciklama_titr) koy("oz-k oz-kutu", 598, y + 30, 392, 28, "Açıklama sahibinin ünvanı");
+    koy("oz-k oz-kutu", 320, y + 64, 670, 108, "Açıklama metni");
+  } else if (secili.foto) {
+    koy("oz-serit", 320, y, 670, 24, "TELEFON FOTOĞRAFI");
+    koy("oz-k oz-kutu", 320, y + 30, 550, 28, "Fotoğraf dosyasının yolu");
+    koy("oz-k oz-btn", 878, y + 29, 112, 28, "GÖZAT");
+  }
+  const by = y + (secili.yazi ? 184 : secili.foto ? 72 : 0) + 14;
   koy("oz-k oz-btn", 320, by, 150, 60, "VER").style.background = OZ_RENK.LimeGreen;
   koy("oz-k oz-btn", 478, by, 110, 60, "AL").style.background = "#c0c0c0";
-  const gun = koy("oz-k oz-btn", 598, by, 200, 60, "İSİM / ÜNVAN GÜNCELLE"); if (!n) gun.classList.add("pasif");
-  koy("oz-k oz-btn", 806, by, 184, 60, "TÜMÜNÜ SİL");
+  if (n || secili.yazi || secili.foto) {
+    koy("oz-k oz-btn", 598, by, 200, 60, secili.yazi || secili.foto ? "VERİ GÜNCELLE" : "İSİM / ÜNVAN GÜNCELLE");
+    koy("oz-k oz-btn", 806, by, 184, 60, "TÜMÜNÜ SİL");
+  }
   if (secili.isim_in && secili.isim_out) koy("oz-k oz-btn", 320, by + 68, 268, 48, "İSİM VER").style.background = OZ_RENK.LimeGreen;
   if (secili.isim_in && secili.isim_out && secili.titr_in && secili.titr_out) koy("oz-k oz-btn", 598, by + 68, 268, 48, "İSİM + ÜNVAN VER").style.background = OZ_RENK.LimeGreen;
-  const akis = { duz: "VER: yazılar gönderilir, sahne arka katmana konur · AL: katman boşaltılır", stage: "VER: sahne katmana konur, bütün animasyon baştan oynar · AL: başa sar, katmanı boşalt",
+  const akis = secili.yazi ? "VER: açıklama ve metin · İSİM VER: pencere isimleri · AL: BASA_CEK" :
+      secili.foto ? "VER: isim, ünvan ve fotoğraf · AL: BASA_CEK" :
+      { duz: "VER: yazılar gönderilir, sahne arka katmana konur · AL: katman boşaltılır", stage: "VER: sahne katmana konur, bütün animasyon baştan oynar · AL: başa sar, katmanı boşalt",
                  director: "VER: BASA_CEK, katmana koy, IN · AL: BASA_CEK · isimler ayrı butonla girer" }[secili.akis] || "";
   const ak = koy("oz-k oz-lbl", 288, H - 26, 700, 20, akis); ak.style.fontWeight = "400"; ak.style.fontSize = "12px"; ak.style.color = "#555";
   kutu.appendChild(p);
@@ -911,6 +987,34 @@ function planKur() {
   return plan;
 }
 
+function rejiHazirla(kayit) {
+  const secim = $("#uRejiMod");
+  secim.value = "koru";
+  secim.options[0].text = UYG.mod === "guncelle" ? "Plandaki kuralları koru" : "Sahnenin önerilerini kullan";
+  secim.options[2].hidden = !kayit;
+  secim.options[3].hidden = UYG.mod !== "guncelle";
+  $("#uRejiDosya").value = "";
+  secim.onchange = () => {
+    $("#uRejiSec").hidden = secim.value !== "dosya";
+    $("#uRejiBilgi").textContent = secim.value === "dosya"
+      ? "Dosyadaki kurallar üretim sırasında plana kopyalanır ve önceki reji kurallarının yerini alır."
+      : secim.value === "sifirla" ? "Güncellemede plandaki özel reji kuralları kaldırılır."
+      : secim.value === "analiz" ? "Önceki reji ayarları ve sayfaların yerini açık sahnenin kuralları ve Sorular bölümündeki seçimler alır."
+      : kayit ? "Kaydedilmiş kurallar korunur." : "Grafik türleri sahnenin yapısına göre belirlenir.";
+  };
+  secim.onchange();
+}
+
+async function rejiEkle(plan) {
+  const mod = $("#uRejiMod").value;
+  if (mod === "sifirla") plan.reji = {};
+  if (mod !== "dosya") return;
+  const dosya = $("#uRejiDosya").files[0];
+  if (!dosya) { ayrintiAc(true); throw new Error("Reji kuralları için bir JSON dosyası seçin."); }
+  try { plan.reji = JSON.parse(await dosya.text()); }
+  catch { ayrintiAc(true); throw new Error("Reji dosyası JSON olarak okunamadı."); }
+}
+
 async function uret() {
   try {
     if (!UYG.liste) throw new Error("Önce bir sahne yükleyin.");
@@ -918,6 +1022,7 @@ async function uret() {
     const sahne = $("#uSahne").value.trim();
     if (!sahne.startsWith("/")) throw new Error("KJ sahnesinin Graphic Hub yolunu yazın (/ ile başlar).");
     const plan = planKur();
+    await rejiEkle(plan);
     plan.sahne = sahne; plan.kelebek_klasoru = $("#uKelebek").value.trim();
     plan.kelebekler = kelebekPlan(plan.kelebek_klasoru);
     projeEkleri(plan);
@@ -929,10 +1034,14 @@ async function uret() {
       plan.uygulama = UYG.meta.uygulama; plan.namespace = UYG.meta.namespace;
     } else {
       plan.uygulama = $("#uAd").value.trim(); if (!plan.uygulama) throw new Error("Uygulama adını yazın.");
-      hedef = $("#uHedef").value.trim(); if (!hedef) throw new Error("Klasörü yazın.");
-      plan.namespace = (await api("/api/uygulama/hedef", { ad: plan.uygulama })).namespace;
+      const konum=await api("/api/uygulama/hedef",{ad:plan.uygulama});
+      hedef=UYG.hedefElle ? $("#uHedef").value.trim() : konum.hedef;
+      if (!hedef) throw new Error("Klasörü yazın.");
+      plan.namespace=konum.namespace;
     }
-    await api("/api/uygulama/uret", { plan, hedef, guncelle });
+    await api("/api/uygulama/uret", { plan, hedef, guncelle, reji_yenile: $("#uRejiMod").value === "analiz" });
+    $("#uDurum").textContent="Uygulama oluşturuluyor…";
+    $("#uSonuc").dataset.durum="bekle"; $("#uLogDetay").open=false;
     $("#btnUret").disabled = true; $("#uSonuc").hidden = false; $("#uSonucBtn").hidden = true; $("#uLog").textContent = "";
     clearInterval(UYG.izle); UYG.izle = setInterval(durumIzle, 700);
   } catch (e) {
@@ -953,9 +1062,13 @@ async function durumIzle() {
   if (!d) return;
   $("#uLog").textContent = d.satirlar.join("\n") + (d.calisiyor ? "\n… derleniyor" : "");
   if (d.calisiyor) return;
-  clearInterval(UYG.izle); $("#btnUret").disabled = false;
+  clearInterval(UYG.izle); UYG.izle=null; $("#btnUret").disabled = false;
   UYG.sonHedef = d.hedef;
-  $("#uSonucBtn").hidden = !d.cozum;
+  $("#uSonucBtn").hidden = !d.ok;
+  $("#btnCozum").hidden = !d.cozum;
+  $("#uSonuc").dataset.durum=d.ok?"ok":"hata";
+  $("#uLogDetay").open=!d.ok;
+  $("#uDurum").textContent=d.ok?"Uygulama hazır. Çevrimdışı denemek için çıktı klasöründeki Prova_Ac.bat dosyasını aç.":"Uygulama oluşturulamadı. Derleme ayrıntılarını kontrol et.";
   toast(d.ok ? "Hazır: uygulama derlendi" : "Üretim ya da derleme başarısız, kayda bakın", !d.ok);
   if (d.ok) { UYG.sahneDamga = null; if (UYG.mod === "yeni") { UYG.mod = "guncelle"; await uygYukle(); mevcutSec(d.hedef); await mevcutKontrol(); } else await mevcutKontrol(); }
 }
@@ -977,9 +1090,16 @@ $("#uMevcutYol").onkeydown = (e) => { const v = $("#uMevcutYol").value.trim(); i
 let adT;
 $("#uAd").oninput = () => {
   clearTimeout(adT);
-  adT = setTimeout(async () => { if (UYG.hedefElle) return; try { $("#uHedef").value = (await api("/api/uygulama/hedef", { ad: $("#uAd").value })).hedef; } catch {} }, 250);
+  adT=setTimeout(async()=>{
+    const ad=$("#uAd").value.trim();
+    if (UYG.hedefElle) return;
+    try {
+      const yol=ad ? (await api("/api/uygulama/hedef",{ad})).hedef : "";
+      if (!UYG.hedefElle && ad===$("#uAd").value.trim()) { $("#uHedef").value=yol; uygulamaOzeti(); }
+    } catch(e) { toast(e.message,true); }
+  },180);
 };
-$("#uHedef").oninput = () => (UYG.hedefElle = !!$("#uHedef").value.trim());
+$("#uHedef").oninput=()=>{UYG.hedefElle=!!$("#uHedef").value.trim(); uygulamaOzeti();};
 $("#btnUret").onclick = uret;
 $("#btnAyrinti").onclick = () => ayrintiAc($("#rjAyrinti").hidden);
 $("#uSahne").onblur = sahneYoluDuzelt;

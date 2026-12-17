@@ -63,7 +63,8 @@ def main():
         after_write(model)
         return
     if a.via:
-        from vizengine.via import read_via, list_scenes, ViaError
+        from vizengine.via import list_scenes, ViaError
+        from vizengine.karar import arsiv_oku
         try:
             scenes = list_scenes(a.via)
             if len(scenes) > 1 and not a.scene:
@@ -71,7 +72,7 @@ def main():
                 for s in scenes:
                     print("  ", s)
                 return
-            model = read_via(a.via, a.scene)
+            model = arsiv_oku(a.via, a.scene)
         except (ViaError, OSError) as e:
             print("HATA:", e, file=sys.stderr)
             sys.exit(1)

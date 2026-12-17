@@ -25,6 +25,9 @@ from vizengine.analiz import analiz_et, yanit_kaydet, rapor as analiz_raporu
 from vizengine.denetim import denetle, rapor_md as denetim_raporu
 from vizengine import proje as PROJE
 from vizengine import uygulama as U
+from vizengine.karar import arsiv_oku, plana_ekle
+from vizengine.prova import prova
+from vizengine.yerel_prova import YerelProva
 from vizengine.kelebek import adaylar as kelebek_adaylari, via_ice_al as kelebek_via_ice_al
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,6 +35,9 @@ WEB = os.path.join(HERE, "web")
 SCENES_DIR = os.path.join(HERE, "scenes")
 STATE_FILE = os.path.join(HERE, ".viztools_web.json")
 PORT_ENGINE = 6100
+OFFLINE = False
+YEREL = False
+yerel = YerelProva()
 
 _lock = threading.Lock()
 STATE = {"model": None, "paths": {}, "scanning": False, "progress": [0, 0], "error": None, "analiz": None}
@@ -90,6 +96,8 @@ _ISTEMCI_KILIT = threading.Lock()
 
 
 def _cli():
+    if OFFLINE or YEREL:
+        raise OSError("Çevrimdışı prova modunda Engine bağlantısı kapalı.")
     global _ISTEMCI
     with _ISTEMCI_KILIT:
         if _ISTEMCI is None:
@@ -150,7 +158,10 @@ def _scan_async(layer, details):
 
 def _via_files():
     found = []
-    for folder in (os.path.join(HERE, "samples"), os.path.expanduser("~/Desktop"), os.path.expanduser("~/Downloads")):
+    folders = [os.path.join(HERE, "samples")]
+    if not OFFLINE and not YEREL:
+        folders.extend((os.path.expanduser("~/Desktop"), os.path.expanduser("~/Downloads")))
+    for folder in folders:
         for p in glob.glob(os.path.join(folder, "*.via")):
             found.append({"path": p, "name": os.path.basename(p), "size": os.path.getsize(p)})
     seen, out = set(), []
@@ -193,7 +204,7 @@ def _taramalar():
         ad = os.path.splitext(os.path.basename(p))[0]
         if os.path.basename(os.path.dirname(p)) == ad:
             out.append({"path": p, "name": ad, "zaman": os.path.getmtime(p)})
-    return sorted(out, key=lambda x: -x["zaman"])[:12]
+    return sorted(out, key=lambda x: -x["zaman"])
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -220,6 +231,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "DENY")
         self.end_headers()
         self.wfile.write(body)
 
@@ -237,19 +249,25 @@ class Handler(BaseHTTPRequestHandler):
             return self._file("app.js", "application/javascript; charset=utf-8")
         if u.path == "/uyg.js":
             return self._file("uyg.js", "application/javascript; charset=utf-8")
+        if u.path == "/prova.js":
+            return self._file("prova.js", "application/javascript; charset=utf-8")
         if u.path == "/style.css":
             return self._file("style.css", "text/css; charset=utf-8")
+        if u.path == "/api/proje/kayitlar":
+            return self._json({"projeler": PROJE.kayitlar()})
         if u.path == "/api/status":
             info = {"engine": False, "layers": {}, "on_air": None, "eski": _kod_damgasi() > BASLANGIC_DAMGASI + 1}
-            try:
-                with _cli() as c:
-                    info["engine"] = True
-                    info["on_air"] = c.try_send("IS_ON_AIR GET")
-                    # Yalnizca MAIN: bos FRONT / BACK katmanini sormak engine konsoluna her seferinde hata yazar
-                    info["layers"]["MAIN_SCENE"] = c.try_send("MAIN_SCENE*NAME GET")
-            except (OSError, VizError):
-                info["engine"] = False
-                _cli_kapat()
+            info["offline"] = OFFLINE
+            info["yerel"] = YEREL and not OFFLINE
+            if not OFFLINE and not YEREL:
+                try:
+                    with _cli() as c:
+                        info["engine"] = True
+                        info["on_air"] = c.try_send("IS_ON_AIR GET")
+                        info["layers"]["MAIN_SCENE"] = c.try_send("MAIN_SCENE*NAME GET")
+                except (OSError, VizError):
+                    info["engine"] = False
+                    _cli_kapat()
             with _lock:
                 info.update({"scanning": STATE["scanning"], "progress": STATE["progress"], "error": STATE["error"],
                              "loaded": STATE["model"]["scene"] if STATE["model"] else None, "paths": STATE["paths"]})
@@ -290,7 +308,8 @@ class Handler(BaseHTTPRequestHandler):
                 "via_files": _via_files(),
                 "sorular": an["sorular"],
                 "kararlar": an.get("kararlar", []),
-                "uygulamalar": U.mevcut_uygulamalar(),
+                "oneriler": an.get("oneriler", []), "tahminler": an.get("tahminler", []),
+                "uygulamalar": [] if OFFLINE or YEREL else U.mevcut_uygulamalar(),
                 "repos": U.REPOS})
         if u.path == "/api/proje/resim":   # arsivden cikarilmis sahne onizleme resmi (yalnizca scenes\ altindaki .jpg)
             yol = os.path.abspath((q.get("yol") or [""])[0])
@@ -337,7 +356,36 @@ class Handler(BaseHTTPRequestHandler):
     # ---- POST
     def do_POST(self):
         u = urlparse(self.path)
-        data = self._body()
+        if u.path == "/api/yerel":
+            host = f"127.0.0.1:{self.server.server_port}"
+            if (OFFLINE or not YEREL or self.client_address[0] != "127.0.0.1"
+                    or self.headers.get("Host") != host or self.headers.get("Origin") != "http://" + host
+                    or self.headers.get_content_type() != "application/json"):
+                return self._json({"error": "Yerel gönderim yalnız prova.bat ile açılan panelden kullanılabilir."}, 403)
+        try:
+            data = self._body()
+            if not isinstance(data, dict):
+                raise ValueError
+        except ValueError:
+            return self._json({"error": "Geçerli bir JSON nesnesi gerekli."}, 400)
+        if (OFFLINE or YEREL) and u.path in ("/api/scan", "/api/send"):
+            return self._json({"error": "Çevrimdışı prova modunda Engine bağlantısı kapalı."}, 403)
+        if u.path in ("/api/prova", "/api/yerel"):
+            with _lock:
+                m, an = STATE["model"], STATE["analiz"]
+            if not m or not an:
+                return self._json({"error": "Önce bir sahne yükleyin."}, 400)
+            try:
+                if u.path == "/api/yerel":
+                    return self._json(yerel.uygula(m, an, data))
+                return self._json(prova(m, an, data.get("olaylar", []), data.get("surum"), data.get("reji")))
+            except VizError as e:
+                return self._json({"error": str(e), "durdu": True}, 409)
+            except OSError as e:
+                return self._json({"error": f"127.0.0.1:6100 yanıt vermedi. Viz Engine'i kontrol edin. {e}",
+                                   "durdu": True}, 503)
+            except (TypeError, ValueError, KeyError) as e:
+                return self._json({"error": str(e)}, 400)
         if u.path == "/api/scan":
             if STATE["scanning"]:
                 return self._json({"error": "tarama suruyor"}, 409)
@@ -349,7 +397,7 @@ class Handler(BaseHTTPRequestHandler):
                 scenes = list_scenes(path)
                 if len(scenes) > 1 and not scene:
                     return self._json({"choose": scenes})
-                model = read_via(path, scene)
+                model = arsiv_oku(path, scene)
             except (ViaError, OSError) as e:
                 return self._json({"error": str(e)}, 400)
             _finish(model, "via")
@@ -365,10 +413,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"sahneler": PROJE.sahneleri_oku(data.get("path", ""), data.get("sahneler") or [])})
             except (ViaError, OSError) as e:
                 return self._json({"error": str(e)}, 400)
+        if u.path == "/api/proje/kayit":
+            try:
+                return self._json({"sahneler": PROJE.kayitli_sahneler(data.get("grup"))})
+            except (OSError, ValueError) as e:
+                return self._json({"error": str(e)}, 400)
         if u.path == "/api/proje/kj":      # projenin KJ sahnesini yukle (klasorune gore: ayni adli sahneler olabilir)
             try:
-                model = read_via(data.get("path", ""), data.get("ad"), data.get("klasor"))
-            except (ViaError, OSError) as e:
+                if data.get("kimlik"):
+                    model = PROJE.kayitli_model(data["kimlik"])
+                else:
+                    model = arsiv_oku(data.get("path", ""), data.get("ad"), data.get("klasor"))
+            except (ViaError, OSError, ValueError) as e:
                 return self._json({"error": str(e)}, 400)
             _finish(model, "via")
             return self._json({"ok": True, "scene": model["scene"]})
@@ -386,12 +442,23 @@ class Handler(BaseHTTPRequestHandler):
             with _lock:
                 STATE["analiz"] = an
                 ap = STATE["paths"].get("analiz")
+                dp = STATE["paths"].get("denetim")
             if ap:
                 with open(ap, "w", encoding="utf-8") as f:
                     f.write(analiz_raporu(an))
-            return self._json({"liste": U.kalemler(m, an), "sorular": an["sorular"], "kararlar": an.get("kararlar", [])})
+            if dp:
+                with open(dp, "w", encoding="utf-8") as f:
+                    f.write(denetim_raporu(denetle(m, an)))
+            return self._json({"liste": U.kalemler(m, an), "sorular": an["sorular"], "kararlar": an.get("kararlar", []),
+                               "oneriler": an["oneriler"], "tahminler": an["tahminler"]})
         if u.path == "/api/uygulama/hedef":
-            return self._json({"hedef": U.varsayilan_hedef(data.get("ad", "")), "namespace": U.namespace_yap(data.get("ad", ""))})
+            ad = data.get("ad", "")
+            temel = hedef = U.varsayilan_hedef(ad)
+            sira = 1
+            while os.path.exists(hedef):
+                sira += 1
+                hedef = f"{temel}_{sira}"
+            return self._json({"hedef": hedef, "namespace": U.namespace_yap(ad)})
         if u.path == "/api/uygulama/onizleme":   # uygulama uretilmeden panelin yerlesimi
             with _lock:
                 m, an = STATE["model"], STATE.get("analiz") or {}
@@ -449,6 +516,12 @@ class Handler(BaseHTTPRequestHandler):
             with _lock:
                 an = STATE.get("analiz")
             U.kalici_alanlar(plan, eski_plan, m)
+            if eski_plan and an and data.get("reji_yenile") is True:
+                plan.pop("reji", None)
+                plan.pop("sayfalar", None)
+                plana_ekle(plan, an)
+            elif not eski_plan and an:
+                plana_ekle(plan, an)
             with _lock:
                 an_fon = (STATE.get("analiz") or {}).get("fon")
             if an_fon and "fon" not in plan:   # sahne icin ogrenilmis FON tablosu (ogrenilen/<sahne>.json)
@@ -500,7 +573,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def _kod_damgasi() -> float:
     """viztools kaynak dosyalarinin en son degisme zamani (sunucu acikken kod guncellendi mi diye bakilir)."""
-    dosyalar = glob.glob(os.path.join(HERE, "*.py")) + glob.glob(os.path.join(HERE, "vizengine", "*.py"))         + glob.glob(os.path.join(HERE, "ogrenilen", "*.json"))
+    dosyalar = glob.glob(os.path.join(HERE, "*.py")) + glob.glob(os.path.join(HERE, "vizengine", "*.py"))
     return max((os.path.getmtime(p) for p in dosyalar), default=0.0)
 
 
@@ -512,10 +585,16 @@ class _TekSunucu(ThreadingHTTPServer):
 
 
 def main():
+    global OFFLINE, YEREL
     ap = argparse.ArgumentParser()
+    kip = ap.add_mutually_exclusive_group()
+    kip.add_argument("--offline", action="store_true", help="Engine bağlantısını ve otomatik sorgulamayı kapat")
+    kip.add_argument("--yerel-prova", action="store_true", help="Prova panelinden yalnız 127.0.0.1:6100 üzerinde dene")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-open", action="store_true")
     a = ap.parse_args()
+    OFFLINE = a.offline
+    YEREL = a.yerel_prova
     try:
         srv = _TekSunucu(("127.0.0.1", a.port), Handler)
     except OSError:

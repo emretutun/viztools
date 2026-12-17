@@ -1,0 +1,14 @@
+{
+  "varsayilan": { "tiklama_ms": 1500 },
+  "akis": {
+    "kilit_ms": 1500,
+    "bant_al_ms": 300,
+    "kestirme_ms": 800,
+    "kartlar": {
+      "bant": { "ilk_giris_once": true, "onceki_metni_yaz": true, "renk": [242, 242, 242] },
+      "profil:bant_cift": { "tekrarda_fon": true },
+      "profil:isim": { "ayirac_once": true, "gecis_ms": 250, "yuva_hatirla": true, "geciste_ilk_cikis": true },
+      "profil:resimli": { "resim_once": true, "yenileme_ms": 650, "tekrarda_ver": true }
+    }
+  }
+}

@@ -11,6 +11,7 @@ import os
 import re
 
 from .template import write_outputs
+from .karar import plana_ekle
 from .uretec import uret, derle, dogrula, onizleme, UretimHatasi  # noqa: F401
 
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -49,6 +50,7 @@ def taslak_plan(model: dict, an: dict, ad: str, sahne: str, kelebek: str = "", n
         plan["kelebek_ayar"] = an["kelebek_ayar"]
     if an.get("oynatma"):
         plan["oynatma"] = an["oynatma"]
+    plana_ekle(plan, an)
     return plan
 
 
@@ -59,7 +61,7 @@ def kalici_alanlar(plan: dict, eski: dict | None, model: dict | None = None) -> 
     """
     if not eski:
         return
-    for k in ("fon", "kelebekler", "kelebek_ayar", "grafikler", "grafik_ayar", "oynatma", "yerlesim", "yazilar"):
+    for k in ("fon", "kelebekler", "kelebek_ayar", "grafikler", "grafik_ayar", "oynatma", "yerlesim", "yazilar", "reji", "sayfalar", "program_adi", "programlar"):
         if k in eski and k not in plan:
             plan[k] = eski[k]
     if model:

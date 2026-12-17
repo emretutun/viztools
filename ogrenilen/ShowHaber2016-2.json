@@ -1,5 +1,41 @@
 {
-  "aciklama": "SHOW_TV_ANAHABER uygulamasinin kataloglarindan ve komut notlarindan ogrenildi (yalnizca okunarak).",
+  "aciklama": "Alanlar SHOW_TV_ANAHABER kataloğu ile, geçişler show_reji Vizrt kaynak koduyla karşılaştırıldı. Kurulumun DB ayarları bilinmiyor.",
+  "akis": {
+    "kulakcik_ms": 0,
+    "logo_once": true,
+    "iliskiler": {
+      "birlikte_ver": [
+        [
+          "ozel:CANLI_YERKJ",
+          "oge:canli"
+        ]
+      ],
+      "birlikte_al": [
+        [
+          "ozel:CANLI_YERKJ",
+          "oge:canli"
+        ]
+      ]
+    },
+    "kartlar": {
+      "bant": {
+        "tekrarda_ver": true
+      },
+      "ozel": {
+        "cikissiz_yenile": true,
+        "tekrarda_ver": true
+      },
+      "ozel:CANLI_YERKJ": {
+        "ek_giris_once": true,
+        "ek_cikis_once": true
+      },
+      "ozel:AZSONRAKJ": {
+        "kendiliginden": true,
+        "bant_logosu": true,
+        "tekrarda_ver": true
+      }
+    }
+  },
   "bantlar": {
     "": {
       "etiket": "HABER"
@@ -26,16 +62,6 @@
     },
     "SONDAKIKALOGO": {
       "etiket": "SON DAKİKA"
-    }
-  },
-  "turler": {
-    "CANLI_YERKJ": {
-      "ek_giris": [
-        "$dir_in_canli"
-      ],
-      "ek_cikis": [
-        "$dir_out_canli"
-      ]
     }
   },
   "ozeller": {
@@ -117,5 +143,10 @@
         "kaynak": "liste"
       }
     ]
+  },
+  "yanitlar": {
+    "gecis:son_grafikte_bosalt": "evet",
+    "gecis:sahne_sifirla": "hayir",
+    "gecis:intra_geri": "evet"
   }
 }

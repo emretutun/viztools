@@ -49,7 +49,8 @@ def _read(path: str) -> bytes:
     anahtar = (os.path.abspath(path), st.st_mtime, st.st_size)
     if _SON_OKUNAN and _SON_OKUNAN[:3] == anahtar:
         return _SON_OKUNAN[3]
-    data = open(path, "rb").read()
+    with open(path, "rb") as f:
+        data = f.read()
     if not data.startswith(b"VIZ3ARCH"):
         raise ViaError("Bu bir Viz arsivi degil (VIZ3ARCH basligi yok).")
     _SON_OKUNAN = anahtar + (data,)
@@ -191,10 +192,10 @@ def _zlib_blocks(data: bytes) -> list[bytes]:
     return out
 
 
-def verify_chunks(path: str, scene: str | None = None) -> dict:
+def verify_chunks(path: str, scene: str | None = None, klasor: str | None = None) -> dict:
     """Tani: parca sayisi, dilim sayisi ve sağlamasi tutmayan parcalar."""
     data = _read(path)
-    _, sdata = _scene_slice(data, scene)
+    _, sdata = _scene_slice(data, scene, klasor)
     cont, segs = _desegment(sdata)
     bad, total, pos, n = [], 0, 0, len(cont)
     while True:
@@ -398,8 +399,8 @@ def _directors(d: bytes) -> list[dict]:
 
 
 # ------------------------------------------------------------------ main --
-def read_via(path: str, scene: str | None = None, klasor: str | None = None) -> dict:
-    """klasor verilirse (Graphic Hub klasoru) o klasordeki sahne okunur ve sahne yolu modele yazilir."""
+def read_via(path: str, scene: str | None = None, klasor: str | None = None, *, details: bool = False) -> dict:
+    """klasor: Graphic Hub klasoru. details=True ile yerel inceleme icin script kaynaklari da okunur."""
     data = _read(path)
     scene_name, sdata = _scene_slice(data, scene, klasor)
     blocks = _zlib_blocks(sdata)
@@ -424,6 +425,10 @@ def read_via(path: str, scene: str | None = None, klasor: str | None = None) -> 
 
     # Kanallar container bloklarinda durur: director'un "animated" listesine tasinir (canli taramadaki bicim)
     sirali = {d["_sira"]: d for d in directors if d.get("_sira") is not None}
+    extra = {}
+    if details:
+        from .via_detay import incele
+        extra["details"] = incele(stream, containers, directors, sirali)
     for c in containers:
         kanallar: dict[str, list[str]] = {}
         for kanal, yol in c.pop("_anim", []):
@@ -452,6 +457,7 @@ def read_via(path: str, scene: str | None = None, klasor: str | None = None) -> 
         "warnings": ([] if detay else [
             "Bu sahne .via dosyasindan okundu ve yazi alani bulunamadi; tam bilgi icin sahneyi Artist'te acip canli tarayin.",
         ]) + ([f"Dis dosya referanslari: {', '.join(ext_files)}"] if ext_files else []),
+        **extra,
         "tree": [strip(r) for r in roots],
         "containers": [{k: v for k, v in c.items() if k != "children"} for c in containers],
         "directors": directors,

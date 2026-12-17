@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace __NS__
 {
-    // viztools-sablon: 14
+    // viztools-sablon: 24
     /// <summary>
     /// KJ blogu: bolum/KJ listeleri (kj_list.json), duzenleme, VER/AL, acil durum, TUMUNU AL.
     ///
@@ -19,11 +19,9 @@ namespace __NS__
     ///  - cikisi ortak olan baska tur (tekli/ciftli, KJ_FULL_OUT gibi): dogrudan IN
     ///  - baska tur: once OUT, bekleme, sonra IN
     /// Ozel turun metni Kaynak'a gore gelir: "liste" (KJ listesi), "isim" (ISIMLER listesi), "kutu" (butonun ustundeki kutu).
-    /// Ayni metin yeniden verilirse bir sey gonderilmez. CIFTLI'de alt satir bossa tekli verilir.
+    /// Tekrar, yuva, bos alt satir ve bekleme kurallari tip.Davranis ile belirlenir.
     /// FON kutusu varsa secilen zemin VER'den once gonderilir. Buton yazisinin sonundaki (F3) gibi tus o butonun kisayoludur.
-    /// AL butonlari canli uygulamalardaki gibi duruma bakmadan gonderir: KJ AL ekranda bant gorunmuyorsa secili bandin
-    /// cikisini, ozel AL o alandaki turlerin cikislarini oynatir (uygulama yeniden acildiginda ekranda kalan grafik alinabilsin).
-    /// TUMUNU AL ayrica ana bandin, isim / telefon turlerinin ve yazili logonun cikisini her zaman gonderir.
+    /// Bant AL, F7 ve F8 kapsamı, zorunlu çıkışlar ve alan kilitleri RejiMotoru tarafından belirlenir.
     /// Satir bazli bantta (tur.AltTur dolu) ust ve alt satir ayri animasyonla girer: TEKLI ust satiri, CIFTLI ust satirin
     /// ardindan alt satiri verir; CIFTLI'den TEKLI'ye gecerken alt satir alinir.
     /// Satir secilince bant ve kulakcik satirin degerlerine gore kendiliginden secilir; reji degistirebilir.
@@ -34,23 +32,8 @@ namespace __NS__
     public partial class Main
     {
         // ---- yayin durumu ----
-        private sealed record AlanDurumu(KjTipi Tip, int Yuva, string Ust, string Alt, int AltYuva = -1);   // AltYuva: satir bazli bantta alt satirin yuvasi (-1 = yok)
-        private readonly Dictionary<string, AlanDurumu> yayin = new();   // alan -> ekrandaki tur ve yuvasi
-        private KjTipi? yayindakiKj => yayin.TryGetValue(KjTipleri.BantAlani, out var d) ? d.Tip : null;   // ekrandaki bant
-        private string aktifKulakcik = "";     // ekrandaki kulakcik anahtari ("" = yok)
-        private bool kjMesgul;                 // OUT->IN gecisi surerken yeni tiklamalari yut
-        private const int TurGecisBeklemeMs = 700;
-        private const int KulakcikGecisBeklemeMs = 400;
-        private const int OzelGecisBeklemeMs = 400;    // isim <-> telefon gibi ayni yeri paylasan ozel turler arasi
-        private const int OzelDegisBeklemeMs = 600;    // yuvasi olmayan ozel turde yazi degisimi: OUT, bekleme, IN
-        private const int SatirBeklemeMs = 1000;       // satir bazli bantta ust satir ile alt satir arasi
-        private const int ResimBeklemeMs = 250;        // resim gonderildikten sonra giris oncesi
-        private const int BantAlmaBeklemeMs = 300;     // bandi alan oge icin
-        private const int CakismaBeklemeMs = 500;      // ust uste binen grafik alindiktan sonra, yenisi girmeden once
-        private const int TiklamaEngeliMs = 600;       // ayni alana art arda tiklama yutulur
-        private readonly Dictionary<string, DateTime> sonVer = new();
+        private bool kjMesgul;
         private readonly Dictionary<string, string> resimDosyalari = new(StringComparer.OrdinalIgnoreCase);   // tur kodu -> secilen dosya
-        private readonly Dictionary<string, System.Windows.Forms.Timer> otoAl = new();                     // oge anahtari -> sureli alma
         private const string IsimDosyasi = "isimler.json";   // kj_list.json ile ayni klasorde
 
         private int yayindakiSatir = -1;       // listede kirmiziya boyanan satir
@@ -106,7 +89,7 @@ namespace __NS__
                     SeciciSec(BantSecicileri(), v.Anahtar);
                     SeciciSec(KulakcikSecicileri(), kulakcik);
                     txt_AcilUst.Text = ust; txt_AcilAlt.Text = alt;
-                    sonVer.Clear();
+
                     Baslik(aciklama);
                     await KjVerAsync(KjTipleri.Coz(v.Anahtar, cift), cift ? btn_cift_ver : btn_tek_ver, cift, kulakcikla: true);
                 }
@@ -120,9 +103,9 @@ namespace __NS__
                     await Bant(v, true, "UST 2", "ALT 1", kul, ad + ": CIFTLI (tekli ekrandayken)");
                     await Bant(v, true, "UST 3", "ALT 2", kul, ad + ": CIFTLI (yeni yazilar)");
                     await Bant(v, false, "UST 3", "", kul, ad + ": TEKLI (ciftli ekrandayken)");
-                    Baslik(ad + ": KJ AL"); KjAl();
+                    Baslik(ad + ": KJ AL"); BantAl();
                     await Bant(v, true, "UST 4", "ALT 4", kul, ad + ": CIFTLI (ekran bos)");
-                    Baslik(ad + ": KJ AL (ciftliden)"); KjAl();
+                    Baslik(ad + ": KJ AL (ciftliden)"); BantAl();
                 }
 
                 // 2) bant degisimi: her bant bir sonrakine
@@ -131,7 +114,7 @@ namespace __NS__
                     var a = KjTipleri.Varyantlar[i]; var b = KjTipleri.Varyantlar[i + 1];
                     await Bant(a, false, "UST 1", "", a.Kulakcik, $"GECIS {a.Etiket} -> {b.Etiket}: once {a.Etiket}");
                     await Bant(b, false, "UST 2", "", b.Kulakcik, $"GECIS {a.Etiket} -> {b.Etiket}: sonra {b.Etiket}");
-                    Baslik($"GECIS {a.Etiket} -> {b.Etiket}: KJ AL"); KjAl();
+                    Baslik($"GECIS {a.Etiket} -> {b.Etiket}: KJ AL"); BantAl();
                 }
 
                 // 3) kulakciklar: ana bantla ver, sonraki kulakciga gec, AL
@@ -143,7 +126,7 @@ namespace __NS__
                         await Bant(ana, false, "UST 1", "", k.Anahtar, $"KULAKCIK {k.Etiket}: ana bantla VER");
                         if (i + 1 < KjTipleri.Kulakciklar.Count)
                             await Bant(ana, false, "UST 2", "", KjTipleri.Kulakciklar[i + 1].Anahtar, $"KULAKCIK {k.Etiket} -> {KjTipleri.Kulakciklar[i + 1].Etiket}");
-                        Baslik($"KULAKCIK {k.Etiket}: KJ AL"); KjAl();
+                        Baslik($"KULAKCIK {k.Etiket}: KJ AL"); BantAl();
                     }
 
                 // 4) ozel turler: ver, yeni yaziyla ver, AL
@@ -164,7 +147,7 @@ namespace __NS__
                     var buton = OzelButonlari().FirstOrDefault(b => TagEsit(b, o.Kod));
                     if (tip == null || buton == null) { Baslik(aciklama); d.Add("    !! panelde butonu yok"); return; }
                     OzelYazi(tip, no);
-                    sonVer.Clear();
+
                     Baslik(aciklama);
                     await KjVerAsync(tip, buton, tip.CiftSatir, kulakcikla: false);
                 }
@@ -193,6 +176,27 @@ namespace __NS__
                     }
                 }
 
+                foreach (var sayfa in KjTipleri.Sayfalar)
+                {
+                    foreach (int sira in new[] { 1, 2 })
+                    {
+                        Baslik($"SAYFA {sayfa.Etiket}: VER {sira}");
+                        await SayfaVer(sayfa, sayfa.Alanlar.Select(a => a.Resim ? $"ornek{sira}.png" : $"METIN {sira}").ToArray());
+                    }
+                    Baslik($"SAYFA {sayfa.Etiket}: AL");
+                    await SayfaAl(sayfa);
+                    if (motor.P.Kartlar[SayfaId(sayfa)].Sayfa?.MetinGrup != null)
+                    {
+                        foreach (int sira in new[] { 1, 2 })
+                        {
+                            Baslik($"SAYFA {sayfa.Etiket}: METIN {sira}");
+                            await SayfaVer(sayfa, sayfa.Alanlar.Select(a => a.Resim ? "" : $"METIN {sira}").ToArray(), mod: "metin");
+                        }
+                        Baslik($"SAYFA {sayfa.Etiket}: METIN AL");
+                        await SayfaAl(sayfa);
+                    }
+                }
+
                 // 5) ogeler: ver, AL
                 foreach (var o in KjTipleri.Ogeler)
                 {
@@ -207,26 +211,55 @@ namespace __NS__
                     await Bant(ana, false, "UST 1", "", ana.Kulakcik, "BIRLIKTE: bant");
                     if (KjTipleri.Ozeller.Count > 0) await OzelVer(KjTipleri.Ozeller[0], 1, "BIRLIKTE: bant ekrandayken " + KjTipleri.Ozeller[0].Etiket);
                     if (KjTipleri.Ogeler.Count > 0) { Baslik("BIRLIKTE: bant ekrandayken " + KjTipleri.Ogeler[0].Etiket); await OgeVerAsync(KjTipleri.Ogeler[0]); }
-                    Baslik("BIRLIKTE: KJ AL (ozel tur ve oge ekranda kalir)"); KjAl();
+                    Baslik("BIRLIKTE: KJ AL (ozel tur ve oge ekranda kalir)"); BantAl();
                     Baslik("BIRLIKTE: TUMUNU AL"); btn_TumunuAl_Click(btn_TumunuAl, EventArgs.Empty);
+                    if (motor.P.Akis.F7.Length > 0)
+                    {
+                        await Bant(ana, false, "UST 1", "", ana.Kulakcik, "F7: BANT");
+                        var alanlar = new HashSet<string>();
+                        foreach (var id in motor.P.Akis.F7)
+                            if (motor.P.Kartlar.TryGetValue(id, out var kart) && alanlar.Add(kart.Alan))
+                            {
+                                Baslik("F7: " + kart.Etiket);
+                                await DokumVer(id);
+                            }
+                        Baslik("F7: CIKIS"); KjAl();
+                    }
+                    foreach (var id in motor.P.Akis.BantOncesi)
+                    {
+                        if (!motor.P.Kartlar.TryGetValue(id, out var kart) || kart.Tip.OtoAlSn <= 0) continue;
+                        Baslik("ZAMANLAYICI: " + kart.Etiket);
+                        await DokumVer(id);
+                        await Bant(ana, false, "UST 2", "", ana.Kulakcik, "ZAMANLAYICI: BANDA DON");
+                        Baslik("ZAMANLAYICI: KJ AL"); BantAl();
+                    }
+                    foreach (var k in motor.P.Akis.Kestirmeler)
+                    {
+                        foreach (string islem in new[] { "VER", "AL" })
+                        {
+                            Baslik("KESTIRME: " + k.Metin + " " + islem);
+                            await Islet(new() { Islem = "kestirme", Id = k.Metin,
+                                Deger = motor.P.Kartlar["bant:"].Alanlar.Length == 1 ? ["UST"] : ["UST", ""] });
+                        }
+                    }
                 }
                 foreach (var (a, b) in KjTipleri.Cakismalar)
                 {
                     foreach (var (once, sonra) in new[] { (a, b), (b, a) })
                     {
-                        d.Add(""); d.Add("-- (ekran temizleniyor) --"); btn_TumunuAl_Click(btn_TumunuAl, EventArgs.Empty); sonVer.Clear();
+                        d.Add(""); d.Add("-- (ekran temizleniyor) --"); btn_TumunuAl_Click(btn_TumunuAl, EventArgs.Empty);
                         Baslik("UST USTE " + once + " ekrandayken " + sonra + ": once " + once); await DokumVer(once);
                         Baslik("UST USTE " + once + " ekrandayken " + sonra + ": sonra " + sonra); await DokumVer(sonra);
                     }
                 }
-                if (KjTipleri.Cakismalar.Length > 0) { d.Add(""); d.Add("-- (ekran temizleniyor) --"); btn_TumunuAl_Click(btn_TumunuAl, EventArgs.Empty); sonVer.Clear(); }
-                if (GrafikTipleri.Tumu.Count > 0)
+                if (KjTipleri.Cakismalar.Length > 0) { d.Add(""); d.Add("-- (ekran temizleniyor) --"); btn_TumunuAl_Click(btn_TumunuAl, EventArgs.Empty);  }
+                if (GrafikTipleri.Tumu.Count > 0 || KelebekTipleri.Tumu.Count > 0)
                 {
                     using var gf = new GrafikForm(VizGrafik, (a, b) => { });
                     await gf.DokumAsync(Baslik);
                     if (Environment.GetEnvironmentVariable("VIZTOOLS_GORUNTU") == "1") gf.GoruntuleriYaz(VizrtExt.DokumDosyasi);   // pencere goruntuleri (PNG)
                 }
-                Baslik("EKRAN BOSKEN: KJ AL"); KjAl();
+                Baslik("EKRAN BOSKEN: KJ AL"); BantAl();
                 Baslik("EKRAN BOSKEN: TUMUNU AL"); btn_TumunuAl_Click(btn_TumunuAl, EventArgs.Empty);
             }
             catch (Exception ex)
@@ -241,7 +274,7 @@ namespace __NS__
         /// <summary>Dokum senaryosu: kimligi verilen grafigi (bant / ozel:KOD / oge:anahtar) verir.</summary>
         private async Task DokumVer(string kimlik)
         {
-            sonVer.Clear();
+
             if (kimlik == "bant") await KjVerAsync(KjTipleri.Coz(SeciliBantAnahtari(), cift: false), btn_tek_ver, cift: false, kulakcikla: false);
             else if (kimlik.StartsWith("ozel:") && KjTipleri.Bul(kimlik.Substring(5)) is { } tip)
             {
@@ -265,6 +298,12 @@ namespace __NS__
         /// <summary>Sahne yalnizca yuklu degilse yuklenir (her VER'de SCENE LOAD, SET edilen metni ezer).</summary>
         private void SahneyiHazirla()
         {
+            if (motor.P.Akis.KatmanYonetimi)
+            {
+                katmanHatasi = false;
+                YayinDurumunuSifirla();
+                return;
+            }
             if (VizReji.CurrentScene_Middle == Sahne) return;
             VizReji.LoadScene(Sahne);
             if (VizrtExt.GosterDevam) VizReji.KatmaniBasaSar();   // sahnenin kayitli hali degil, animasyonlarin basi gorunsun
@@ -279,9 +318,15 @@ namespace __NS__
         // =====================================================================
         //  ARAYUZ HAZIRLIK
         // =====================================================================
+        private static string TurEtiketi(KjTipi t) =>
+            KjTipleri.Varyantlar.FirstOrDefault(x => x.Tek == t.Kod && x.Cift == t.Kod)?.Etiket ?? t.Etiket;
+
         private void KjArayuzunuHazirla()
         {
+            ProgramPaneli();
+            _btnGrup = new ButtonGroupManager(AlRenk, VerRenk, Color.White, Color.White);
             cmb_YeniTur.Items.Clear();
+            cmb_YeniTur.Format += (_,e) => { if (e.ListItem is KjTipi t) e.Value = TurEtiketi(t); };
             foreach (var t in KjTipleri.ListeTurleri()) cmb_YeniTur.Items.Add(t);
             if (cmb_YeniTur.Items.Count > 0) cmb_YeniTur.SelectedIndex = 0;
 
@@ -301,12 +346,16 @@ namespace __NS__
             dgv_KjListesi.Columns[ColSira].ReadOnly = true;
 
             var tur = new DataGridViewComboBoxColumn { Name = ColTur, HeaderText = "BANT / TÜR", Width = 200, DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing, FlatStyle = FlatStyle.Flat };
-            foreach (var t in KjTipleri.ListeTurleri()) tur.Items.Add(t.Kod);
+            tur.DisplayMember = nameof(KjTipi.Etiket);
+            tur.ValueMember = nameof(KjTipi.Kod);
+            tur.DataSource = KjTipleri.ListeTurleri().Select(t => new { t.Kod, Etiket = TurEtiketi(t) }).ToArray();
             dgv_KjListesi.Columns.Add(tur);
 
             var kul = new DataGridViewComboBoxColumn { Name = ColKul, HeaderText = "KULAKÇIK", Width = 110, DisplayStyle = DataGridViewComboBoxDisplayStyle.Nothing, FlatStyle = FlatStyle.Flat };
-            kul.Items.Add("");
-            foreach (var k in KjTipleri.Kulakciklar) kul.Items.Add(k.Anahtar);
+            kul.DisplayMember = "Ad";
+            kul.ValueMember = "Kod";
+            kul.DataSource = KjTipleri.Kulakciklar.Select(k => new { Kod=k.Anahtar, Ad=k.Etiket })
+                .Prepend(new { Kod="", Ad="" }).ToArray();
             dgv_KjListesi.Columns.Add(kul);
 
             // Gereksiz sutunlar gizlenir: tek bantta TUR, kulakcik yoksa KULAKCIK (canli uygulamalardaki gibi yalnizca iki satir)
@@ -360,20 +409,41 @@ namespace __NS__
             }
             KeyPreview = true;
             KeyDown += Kisayol_KeyDown;
+            MotorHazirla();
 
             // KELEBEK: sahneleri KelebekTipleri.Sahne.cs'te; ikinci motorda (GRAFIK-1) calisir
-            if (VizrtExt.Dokum != null) BeginInvoke(new Action(async () => await DokumCalistirAsync()));   // "/dokum": senaryoyu oynat, kapan
+            if (VizrtExt.DokumDosyasi.Length > 0) BeginInvoke(new Action(async () => await DokumCalistirAsync()));
 
             // GRAFIK penceresi: KELEBEK sekmesi + her grafik klasoru icin bir sekme (yalnizca uygulamada tanimli olanlar)
             btn_Kelebek.Text = GrafikTipleri.Tumu.Count > 0 ? "GRAFİK" : "KELEBEK";
             btn_Kelebek.Enabled = KelebekTipleri.Tumu.Count > 0 || GrafikTipleri.Tumu.Count > 0;
+            bool grafikVar = btn_Kelebek.Enabled;
+            if (KjTipleri.Sayfalar.Length > 0)
+            {
+                btn_Kelebek.Text = grafikVar ? "GRAFİK ▾" : "SAYFALAR";
+                btn_Kelebek.Enabled = true;
+            }
             btn_Kelebek.Click += (s, e) =>
             {
-                if (grafikForm == null || grafikForm.IsDisposed) grafikForm = new GrafikForm(VizGrafik, (a, b) => Log.Log(a, b));
-                grafikForm.Show();
-                grafikForm.Activate();
+                if (KjTipleri.Sayfalar.Length == 0) GrafikAc();
+                else if (!grafikVar) SayfalariAc();
+                else
+                {
+                    var menu = new ContextMenuStrip();
+                    menu.Items.Add("Grafik / Kelebek", null, (_, _) => GrafikAc());
+                    menu.Items.Add("Sayfalar", null, (_, _) => SayfalariAc());
+                    menu.Closed += (_, _) => menu.Dispose();
+                    menu.Show(btn_Kelebek, 0, btn_Kelebek.Height);
+                }
             };
+            void GrafikAc()
+            {
+                if (grafikForm == null || grafikForm.IsDisposed) grafikForm = new GrafikForm(VizGrafik, (a, b) => Log.Log(a, b));
+                if (!grafikForm.Visible) grafikForm.Show(this);
+                grafikForm.Activate();
+            }
             FormClosing += (s, e) => grafikForm?.Kaydet();
+            RejiPaneliniKur();
         }
 
         private GrafikForm? grafikForm;
@@ -384,6 +454,12 @@ namespace __NS__
         /// </summary>
         private void Kisayol_KeyDown(object? sender, KeyEventArgs e)
         {
+            if (e.KeyData == Keys.F6 && motor.P.Kartlar.Values.Any(k => k.AltCikis != null || k.Tip.Oz.AltCikis != null || k.Cift?.Oz.AltCikis != null))
+            {
+                e.Handled = e.SuppressKeyPress = true;
+                _ = Islet(new() { Islem = "alt" });
+                return;
+            }
             if (e.Modifiers != Keys.None || e.KeyCode < Keys.F1 || e.KeyCode > Keys.F12 || e.KeyCode is Keys.F7 or Keys.F8) return;
             string ek = "(" + e.KeyCode + ")";
             var b = grp_Kumanda.Controls.OfType<Button>().FirstOrDefault(x => x.Text.TrimEnd().EndsWith(ek, StringComparison.OrdinalIgnoreCase));
@@ -471,26 +547,6 @@ namespace __NS__
             if (lbl != null) lbl.Text = Path.GetFileName(d.FileName);
         }
 
-        /// <summary>FON (zemin) ayarlarini secime gore gonderir. Hedef: alan, tur kodu ya da oge anahtari.</summary>
-        private void FonUygula(params string?[] hedefler)
-        {
-            if (FonKutusu is not { } kutu || KjTipleri.FonAyarlari.Count == 0) return;
-            foreach (var a in KjTipleri.FonAyarlari)
-            {
-                if (!hedefler.Any(h => string.Equals(h, a.Hedef, StringComparison.OrdinalIgnoreCase))) continue;
-                if (!a.Degerler.TryGetValue(kutu.Text, out var deger) && !a.Degerler.TryGetValue("*", out deger)) continue;
-                switch (a.Tip)
-                {
-                    case "imageclip": VizReji.SetImageClipFile(Sahne, a.Yol, deger); break;
-                    case "image": VizReji.SetImageFile(Sahne, a.Yol, deger); break;
-                    case "director":
-                        if (deger.Equals("REVERSE", StringComparison.OrdinalIgnoreCase)) VizReji.StartReverse(Sahne, a.Yol);
-                        else VizReji.Start(Sahne, a.Yol);
-                        break;
-                }
-            }
-        }
-
         // =====================================================================
         //  LISTELER
         // =====================================================================
@@ -538,7 +594,7 @@ namespace __NS__
         {
             var row = SeciliKjSatiri;
             var tip = row == null ? null : KjTipleri.Bul(Hucre(row, ColTur));
-            lbl_Tur.Text = tip == null ? "-" : $"{tip.Etiket} ({(tip.CiftSatir ? "çift satır" : "tek satır")})";
+            lbl_Tur.Text = tip == null ? "-" : $"{TurEtiketi(tip)} ({(tip.CiftSatir ? "çift satır" : "tek satır")})";
             if (row == null || tip == null) { AnaButonuIsaretle(null); return; }
 
             SeciciSec(KulakcikSecicileri(), Hucre(row, ColKul));
@@ -674,6 +730,7 @@ namespace __NS__
             }
             seciciKilit = false;
             foreach (var k in grup) SeciciRenk(k);
+            VeriTusunuYenile();
             // Bant secilince ona bagli kose (kulakcik) de secilir; reji sonradan degistirebilir
             if (kutu.Checked && kutu.Name.StartsWith("cbx_bant_")) SeciciSec(KulakcikSecicileri(), BagliKulakcik(kutu.Tag as string));
         }
@@ -684,8 +741,11 @@ namespace __NS__
         private static void SeciciRenk(CheckBox k)
         {
             bool bant = k.Name.StartsWith("cbx_bant_");
-            k.BackColor = k.Checked ? (bant ? Color.Gold : Color.DeepSkyBlue) : Color.WhiteSmoke;
-            k.ForeColor = k.Checked && !bant ? Color.White : Color.Black;
+            k.UseVisualStyleBackColor = false;
+            k.BackColor = k.Checked ? (bant ? Mavi : Koyu) : Acik;
+            k.FlatAppearance.CheckedBackColor = k.BackColor;
+            k.FlatAppearance.BorderColor = k.Checked ? k.BackColor : Kenar;
+            k.ForeColor = k.Checked ? Color.White : Koyu;
         }
 
         private void SeciciSec(IEnumerable<CheckBox> grup, string anahtar)
@@ -698,6 +758,7 @@ namespace __NS__
             foreach (var k in liste) k.Checked = k == hedef;
             seciciKilit = false;
             foreach (var k in liste) SeciciRenk(k);
+            VeriTusunuYenile();
         }
 
         private string SeciliBantAnahtari() => BantSecicileri().FirstOrDefault(k => k.Checked)?.Tag as string ?? "";
@@ -731,84 +792,16 @@ namespace __NS__
                 && (TagEsit(b, kod) || (tip != null && TagEsit(b, tip.Alan))));
         }
 
-        /// <summary>Ozel tur AL butonlarinin ortak olayi (Tag = alan ya da tur kodu): o alanda ekranda ne varsa alir.</summary>
         private void btn_ozel_al_Click(object? sender, EventArgs e)
         {
-            if (sender is not Button al || al.Tag is not string hedef) return;
-            if (VizReji == null || !VizReji.isConnected) return;
-            string alan = KjTipleri.Tumu.Any(t => string.Equals(t.Alan, hedef, StringComparison.OrdinalIgnoreCase))
-                ? hedef : KjTipleri.Bul(hedef)?.Alan ?? hedef;
-            var anahtar = yayin.Keys.FirstOrDefault(k => string.Equals(k, alan, StringComparison.OrdinalIgnoreCase));
-            if (anahtar != null)
-            {
-                Log.Log(yayin[anahtar].Tip.Etiket + " ALINDI", "");
-                AlanAl(anahtar, komut: true);
-            }
-            else if (ZorlaAl)   // uygulamanin kaydinda yok: yine de o alandaki turlerin cikislarini gonder
-            {
-                CikislariGonder(KjTipleri.Tumu.Where(t => string.Equals(t.Alan, alan, StringComparison.OrdinalIgnoreCase)));
-                Log.Log(alan.ToUpper(Tr) + " AL (zorla)", "");
-            }
-            YayinDurumunuYaz();
+            if (sender is not Button b) return;
+            var kod = KjTipleri.Ozeller.FirstOrDefault(o => OzelAlButonu(o.Kod) == b)?.Kod;
+            if (kod != null) _ = Islet(new() { Id = "ozel:" + kod, Islem = "al" });
         }
 
-        private void btn_KjAl_Click(object? sender, EventArgs e) => KjAl();
+        private void btn_KjAl_Click(object? sender, EventArgs e) => BantAl();
 
-        /// <summary>Turun AL butonu: ozel turun kendi AL'i, yoksa KJ AL.</summary>
-        private Button AlButonu(KjTipi tip) => OzelAlButonu(tip.Kod) ?? btn_KjAl;
-
-        /// <summary>Verilen turlerin cikislarini (yuva cikislari dahil, her biri bir kez) gonderir.</summary>
-        private void CikislariGonder(IEnumerable<KjTipi> turler)
-        {
-            foreach (var cikis in turler.SelectMany(t => t.Cikislar).Distinct().ToList()) VizReji.Start(Sahne, cikis);
-        }
-
-        /// <summary>Alandaki grafigi kayittan duser, istenirse cikisini oynatir ve butonlarini eski haline getirir.</summary>
-        private void AlanAl(string alan, bool komut)
-        {
-            if (!yayin.Remove(alan, out var d)) return;
-            if (komut) foreach (var cikis in d.Tip.Cikislar) VizReji.Start(Sahne, cikis);
-            var al = AlButonu(d.Tip);
-            if (yayin.Values.All(x => AlButonu(x.Tip) != al))   // ayni AL'i kullanan baska grafik kalmadiysa
-            {
-                _btnGrup.HandleAlClick(al);
-                al.Enabled = true;   // AL hep acik kalir
-            }
-        }
-
-        // =====================================================================
-        //  UST USTE BINENLER (kumanda.json: ozeller / ogeler[].cakisir)
-        //  Kimlik: "bant" (alt bant, hangisi olursa), "ozel:KOD", "oge:anahtar". Biri verilirken oburu ekrandaysa
-        //  once o alinir, kisa bir bekleme, sonra yenisi girer.
-        // =====================================================================
-        private bool Ekranda(string kimlik)
-        {
-            if (kimlik == "bant") return yayin.ContainsKey(KjTipleri.BantAlani);
-            if (kimlik.StartsWith("ozel:")) return yayin.Values.Any(d => d.Tip.Kod == kimlik.Substring(5));
-            if (kimlik.StartsWith("oge:")) return yayindakiOgeler.Contains(kimlik.Substring(4));
-            return false;
-        }
-
-        /// <summary>Verilecek grafikle ust uste binen ve ekranda olanlari alir. Bir sey alindiysa true.</summary>
-        private bool CakisanlariAl(string kimlik)
-        {
-            bool alindi = false;
-            foreach (var (a, b) in KjTipleri.Cakismalar)
-            {
-                string? diger = a == kimlik ? b : b == kimlik ? a : null;
-                if (diger == null || !Ekranda(diger)) continue;
-                if (diger == "bant") KjAl();
-                else if (diger.StartsWith("ozel:"))
-                    foreach (var alan in yayin.Where(x => x.Value.Tip.Kod == diger.Substring(5)).Select(x => x.Key).ToList()) AlanAl(alan, komut: true);
-                else OgeAl(diger.Substring(4));
-                Log.Log("ÜST ÜSTE BİNEN ALINDI", diger + "  (verilen: " + kimlik + ")");
-                alindi = true;
-            }
-            if (alindi) YayinDurumunuYaz();
-            return alindi;
-        }
-
-        private async Task KjVerAsync(KjTipi? tip, Button buton, bool cift, bool kulakcikla)
+        private async Task KjVerAsync(KjTipi? tip, Button buton, bool cift, bool kulakcikla, string islem = "ver")
         {
             if (VizReji == null || !VizReji.isConnected || kjMesgul) return;
             if (tip == null) { Uyar("Bu tür sahnede tanımlı değil."); return; }
@@ -832,7 +825,6 @@ namespace __NS__
             {
                 ust = kutu.Text;
                 alt = "";
-                if (ust.Trim().Length == 0) { Uyar(tip.Etiket + " yazısını yazın."); return; }
             }
             else if (cbx_AcilDurum.Checked)
             {
@@ -852,9 +844,10 @@ namespace __NS__
             if (tip.Alt == null && tip.AltTur == null) alt = "";   // tek satirlik turde alt satir yok: ayni yazi "ciftli" diye yeniden gonderilmesin
 
             // CIFTLI'de alt satir bossa tekli verilir (canli uygulamalardaki gibi)
-            if (bant && cift && string.IsNullOrWhiteSpace(alt) && KjTipleri.Coz(SeciliBantAnahtari(), cift: false) is { } tek)
+            if (tip.Davranis.TekliyeDon(bant, cift, alt) && KjTipleri.Coz(SeciliBantAnahtari(), cift: false) is { } tek)
             {
                 tip = tek;
+                alt = "";
                 buton = btn_tek_ver;
                 cift = false;
             }
@@ -867,221 +860,20 @@ namespace __NS__
                 if (string.IsNullOrWhiteSpace(resim)) resim = tip.ResimVarsayilan;
             }
 
-            // Ayni alana art arda tiklama yutulur
-            if (sonVer.TryGetValue(tip.Alan, out var son) && (DateTime.Now - son).TotalMilliseconds < TiklamaEngeliMs) return;
-            sonVer[tip.Alan] = DateTime.Now;
-
-            kjMesgul = true;
-            try
+            string id = bant ? "bant:" + SeciliBantAnahtari() : "ozel:" + tip.Kod;
+            if (!motor.P.Kartlar.TryGetValue(id, out var kart)) return;
+            string[] deger = kart.Alanlar.Select(x => x == "Alt satır" ? alt : x == "Görsel yolu" ? resim ?? "" : ust).ToArray();
+            var olay = new RejiMotoru.Olay { Id = id, Islem = islem, Deger = deger, Cift = cift,
+                Kulakcik = kulakcikla ? SeciliKulakcikAnahtari() : "" };
+            if (bant)
+                foreach (var c in grp_Kumanda.Controls.OfType<CheckBox>().Where(c => c.Name.StartsWith("cbx_ogekj_") && c.Checked))
+                    if (c.Tag is string ad) olay.Birlikte["oge:" + ad] = OgeMetni(ad);
+            if (await Islet(olay) && listeden && olay.Islem != "guncelle")
             {
-                yayin.TryGetValue(tip.Alan, out var onceki);
-
-                // Ayni tur ayni metinle zaten ekranda: bir sey gonderme
-                if (onceki != null && onceki.Tip == tip && onceki.Ust == ust && onceki.Alt == alt)
-                {
-                    if (listeden) SonrakiSatiraGec();
-                    return;
-                }
-
-                SahneyiHazirla();
-
-                // Ust uste binen baska grafik ekrandaysa once o alinir
-                if (CakisanlariAl(bant ? "bant" : "ozel:" + tip.Kod)) await Bekle(CakismaBeklemeMs);
-
-                // Ayni alanda baska tur yayinda. Cikislari ortaksa (tekli <-> ciftli) dogrudan IN; degilse once OUT, bekle.
-                if (onceki != null && onceki.Tip != tip)
-                {
-                    bool ortakCikis = onceki.Tip.Cikis == tip.Cikis;
-                    AlanAl(tip.Alan, komut: !ortakCikis);
-                    if (!ortakCikis) await Bekle(bant ? TurGecisBeklemeMs : OzelGecisBeklemeMs);
-                    onceki = null;
-                }
-                // Yuvasi olmayan ozel tur yayindayken yeni yazi (canli uygulamalardaki gibi): OUT, bekleme, sonra IN
-                else if (onceki != null && !bant && tip.Yuvalar.Count == 0)
-                {
-                    foreach (var c in tip.Cikislar) VizReji.Start(Sahne, c);
-                    await Bekle(OzelDegisBeklemeMs);
-                }
-
-                if (tip.AltTur != null && KjTipleri.Bul(tip.AltTur) is { } altTip)
-                {
-                    FonUygula(tip.Alan, tip.Kod);
-                    yayin[tip.Alan] = SatirliVer(tip, altTip, onceki, ust, alt, cift, out int bekle1, out Action? sonra);
-                    if (sonra != null)
-                    {
-                        await Bekle(bekle1);
-                        sonra();
-                    }
-                }
-                else
-                {
-
-                if (onceki != null && tip.Degisim != null)
-                {
-                    // Degisim (intra) animasyonu: yazi yazilir, grafik alinmadan degisim oynar (sahne yaziyi kendisi tasir)
-                    FonUygula(tip.Alan, tip.Kod);
-                    VizReji.SetTextPath(Sahne, tip.Ust, ust);
-                    foreach (var g in tip.Gorunur) VizReji.SetActivePath(Sahne, g, true);
-                    VizReji.Start(Sahne, tip.Degisim);
-                    yayin[tip.Alan] = new AlanDurumu(tip, 0, ust, alt);
-                }
-                else
-                {
-                // Ayni tur yayindayken yeni metin: yuvasi varsa siradaki yuvaya gec (grafik alinmaz)
-                int yuva = onceki != null && tip.Yuvalar.Count > 0 ? (onceki.Yuva + 1) % (tip.Yuvalar.Count + 1) : 0;
-                var (giris, ustYol, altYol, ayirac) = tip.Yuva(yuva);
-
-                FonUygula(tip.Alan, tip.Kod);
-                VizReji.SetTextPath(Sahne, ustYol, ust);
-                if (altYol != null) VizReji.SetTextPath(Sahne, altYol, alt);
-                if (ayirac != null) VizReji.SetActivePath(Sahne, ayirac, !string.IsNullOrWhiteSpace(alt));
-                foreach (var g in tip.Gorunur) VizReji.SetActivePath(Sahne, g, true);
-                if (tip.Resim != null && !string.IsNullOrWhiteSpace(resim))
-                {
-                    VizReji.SetImageFile(Sahne, tip.Resim, resim);
-                    await Bekle(ResimBeklemeMs);
-                }
-                VizReji.Start(Sahne, giris);
-                foreach (var ek in tip.EkGiris) VizReji.Start(Sahne, ek);
-                yayin[tip.Alan] = new AlanDurumu(tip, yuva, ust, alt);
-                }
-                }
-
-                // Kulakcik bandin parcasidir: yalnizca bant verilirken guncellenir; ozel tur kulakciga dokunmaz
-                if (bant) await KulakcigiGuncelleAsync(kulakcikla ? SeciliKulakcikAnahtari() : "");
-
-                _btnGrup.HandleVerClick(buton);
-                AlButonu(tip).Enabled = true;
-                YayinDurumunuYaz();
-                if (listeden) { YayinSatiriniIsaretle(); SonrakiSatiraGec(); }
-
-                // Bantla gelen ogeler (program logosu) her bantla birlikte girer
-                if (bant)
-                    foreach (var o in KjTipleri.Ogeler.Where(o => o.Bantla && !yayindakiOgeler.Contains(o.Anahtar)).ToList()) await OgeVerAsync(o);
-                // "KJ ile" kutusu isaretli ogeler (yazili logo gibi) bantla birlikte verilir
-                if (bant)
-                    foreach (var c in grp_Kumanda.Controls.OfType<CheckBox>().Where(c => c.Name.StartsWith("cbx_ogekj_") && c.Checked).ToList())
-                        if (KjTipleri.OgeBul(c.Tag as string) is { } o && !yayindakiOgeler.Contains(o.Anahtar)) await OgeVerAsync(o);
-                Log.Log($"KJ VERİLDİ ({tip.Kod}{(aktifKulakcik.Length > 0 ? " + " + aktifKulakcik : "")})", $"Üst: {ust} | Alt: {alt}");
-            }
-            finally
-            {
-                kjMesgul = false;
+                YayinSatiriniIsaretle();
+                if (tip.Davranis.ListeIlerlet) SonrakiSatiraGec();
             }
         }
-
-        /// <summary>
-        /// Satir bazli bant (canli NTR HT akisi). Hemen gonderilecek komutlari gonderir; beklemeden sonra gonderilecekler
-        /// "sonra" ile doner (cagiran bekle ms bekleyip calistirir). Donus: yeni yayin durumu.
-        ///   ilk giris      : ust yaz, ust IN, alt cikis, alt yuvalari bosalt; ciftliyse bekle, alt yaz, alt IN
-        ///   tekli -> tekli : yazi degistiyse ust satir siradaki yuvaya gecer
-        ///   tekli -> ciftli: ust (degistiyse) doner; alt yaz, alt IN
-        ///   ciftli -> ciftli: degisen satir(lar) kendi yuvasinda doner
-        ///   ciftli -> tekli: alt cikis, bekle, ust (degistiyse) doner
-        /// </summary>
-        private AlanDurumu SatirliVer(KjTipi tip, KjTipi altTip, AlanDurumu? onceki, string ust, string alt, bool cift,
-                                      out int bekle, out Action? sonra)
-        {
-            bekle = 0;
-            sonra = null;
-            void UstYaz(int y) { var (g, yol, _, _) = tip.Yuva(y); VizReji.SetTextPath(Sahne, yol, ust); VizReji.Start(Sahne, g); }
-            void AltYaz(int y) { var (g, yol, _, _) = altTip.Yuva(y); VizReji.SetTextPath(Sahne, yol, alt); VizReji.Start(Sahne, g); }
-            int Sonraki(KjTipi t, int y) => t.Yuvalar.Count > 0 ? (y + 1) % (t.Yuvalar.Count + 1) : 0;
-
-            if (onceki == null)   // ilk giris
-            {
-                UstYaz(0);
-                if (tip.AltCikis != null) VizReji.Start(Sahne, tip.AltCikis);
-                for (int i = 0; i <= altTip.Yuvalar.Count; i++) VizReji.SetTextPath(Sahne, altTip.Yuva(i).Ust, "");
-                if (cift)
-                {
-                    bekle = SatirBeklemeMs;
-                    sonra = () => AltYaz(0);
-                }
-                return new AlanDurumu(tip, 0, ust, alt, cift ? 0 : -1);
-            }
-
-            bool altVar = onceki.AltYuva >= 0;
-            int ustYuva = onceki.Ust == ust ? onceki.Yuva : Sonraki(tip, onceki.Yuva);
-            int altYuva = -1;
-            if (!cift && altVar)   // ciftliden tekliye: once alt satir cikar
-            {
-                if (tip.AltCikis != null) VizReji.Start(Sahne, tip.AltCikis);
-                if (onceki.Ust != ust)
-                {
-                    bekle = SatirBeklemeMs;
-                    sonra = () => UstYaz(ustYuva);
-                }
-                return new AlanDurumu(tip, ustYuva, ust, "", -1);
-            }
-            if (onceki.Ust != ust) UstYaz(ustYuva);
-            if (cift)
-            {
-                altYuva = !altVar ? 0 : onceki.Alt == alt ? onceki.AltYuva : Sonraki(altTip, onceki.AltYuva);
-                if (!altVar || onceki.Alt != alt) AltYaz(altYuva);
-            }
-            return new AlanDurumu(tip, ustYuva, ust, cift ? alt : "", altYuva);
-        }
-
-        /// <summary>Kulakcik degisimi: eskisi cikar, kisa bekleme, yenisi girer (ikisi ayni yerde durur).</summary>
-        private async Task KulakcigiGuncelleAsync(string hedef)
-        {
-            if (aktifKulakcik == hedef) return;
-            var eski = KjTipleri.KulakcikBul(aktifKulakcik);
-            var yeni = KjTipleri.KulakcikBul(hedef);
-            aktifKulakcik = yeni?.Anahtar ?? "";
-            if (eski != null) VizReji.Start(Sahne, eski.Cikis);
-            if (eski != null && yeni != null) await Bekle(KulakcikGecisBeklemeMs);
-            if (yeni != null) VizReji.Start(Sahne, yeni.Giris);
-        }
-
-        private void KulakcigiAl()
-        {
-            if (KjTipleri.KulakcikBul(aktifKulakcik) is { } eski) VizReji.Start(Sahne, eski.Cikis);
-            aktifKulakcik = "";
-        }
-
-        /// <summary>KJ AL (F7): bandi ve kulakcigi alir. Kendi AL butonu olmayan ozel turler (eski panel) de bununla alinir.</summary>
-        private void KjAl()
-        {
-            if (VizReji == null || !VizReji.isConnected) return;
-            var alanlar = yayin.Where(x => AlButonu(x.Value.Tip) == btn_KjAl).Select(x => x.Key).ToList();
-            foreach (var alan in alanlar)
-            {
-                Log.Log("KJ ALINDI", yayin[alan].Tip.Kod);
-                AlanAl(alan, komut: true);
-            }
-            if (ZorlaAl && !alanlar.Contains(KjTipleri.BantAlani) && KjTipleri.Coz(SeciliBantAnahtari(), cift: false) is { } secili)
-            {
-                // Kayitta bant yok (uygulama yeniden acilmis olabilir): secili bandin cikisini yine de gonder
-                SahneyiHazirla();
-                CikislariGonder(new[] { secili });
-                Log.Log("KJ AL (zorla)", secili.Kod);
-            }
-            KulakcigiAl();
-            foreach (var o in KjTipleri.Ogeler.Where(o => o.Bantla).ToList())   // bantla gelen logo bantla birlikte cikar
-            {
-                if (ZorlaAl && !yayindakiOgeler.Contains(o.Anahtar)) VizReji.Start(Sahne, o.Cikis);   // kayitta yoksa da gonder
-                OgeAl(o.Anahtar);
-            }
-            _btnGrup.HandleAlClick(btn_KjAl);
-            btn_KjAl.Enabled = true;
-            YayinDurumunuYaz();
-            YayinIsaretiniTemizle();
-        }
-
-        private void YayinDurumunuYaz()
-        {
-            if (yayin.Count == 0) { lbl_YayinTuru.Text = "YAYINDA: -"; return; }
-            var kul = KjTipleri.KulakcikBul(aktifKulakcik);
-            var adlar = yayin.OrderBy(x => x.Key != KjTipleri.BantAlani).Select(x => x.Value.Tip.Etiket);
-            lbl_YayinTuru.Text = "YAYINDA: " + string.Join("  |  ", adlar) + (kul != null ? "  +  " + kul.Etiket : "");
-        }
-
-        // =====================================================================
-        //  LOGO / SOSYAL MEDYA / AZ SONRA KAPAK (metinsiz, ayri VER/AL)
-        // =====================================================================
-        private readonly HashSet<string> yayindakiOgeler = new HashSet<string>();
 
         private IEnumerable<Button> OgeVerButonlari() =>
             grp_Kumanda.Controls.OfType<Button>().Where(b => b.Name.StartsWith("btn_oge_") && b.Name.EndsWith("_ver"));
@@ -1095,48 +887,16 @@ namespace __NS__
             if (sender is Button ver && KjTipleri.OgeBul(ver.Tag as string) is { } oge) await OgeVerAsync(oge);
         }
 
-        private async Task OgeVerAsync(KjTipleri.Oge oge)
-        {
-            if (VizReji == null || !VizReji.isConnected) return;
-            SahneyiHazirla();
-            if (oge.BandiAl && yayin.ContainsKey(KjTipleri.BantAlani))
-            {
-                KjAl();
-                await Bekle(BantAlmaBeklemeMs);
-            }
-            if (CakisanlariAl("oge:" + oge.Anahtar)) await Bekle(CakismaBeklemeMs);
-            FonUygula(oge.Anahtar);
-            // Yazi: cok satirli kutudan (satirlar oldugu gibi) ya da hazir secenek listesinden
-            string metin = Kontrol<TextBox>("txt_oge_", oge.Anahtar) is { } yazi
+        private string OgeMetni(string ad) =>
+            Kontrol<TextBox>("txt_oge_", ad) is { } yazi
                 ? string.Join("\n", yazi.Lines.Select(x => x.Trim()).Where(x => x.Length > 0))
-                : Kontrol<ComboBox>("cmb_oge_", oge.Anahtar)?.Text.Replace("\\n", "\n") ?? "";
-            if (oge.Metin != null && metin.Trim().Length > 0)
-                VizReji.SetTextPath(Sahne, oge.Metin, metin);
-            foreach (var g in oge.Gorunur) VizReji.SetActivePath(Sahne, g, true);
-            VizReji.Start(Sahne, oge.Giris);
-            yayindakiOgeler.Add(oge.Anahtar);
-            if (OgeVerButonlari().FirstOrDefault(b => TagEsit(b, oge.Anahtar)) is Button ver) _btnGrup.HandleVerClick(ver);
-            if (OgeAlButonu(oge.Anahtar) is Button al) al.Enabled = true;
-            if (oge.OtoAlSn > 0 && (Kontrol<CheckBox>("cbx_ogeoto_", oge.Anahtar)?.Checked ?? true)) OtoAlKur(oge);
-            Log.Log(oge.Etiket + " VERİLDİ", metin.Replace("\n", " / "));
-        }
+                : Kontrol<ComboBox>("cmb_oge_", ad)?.Text.Replace("\\n", "\n") ?? "";
 
-        /// <summary>Sureli alma: VER'den OtoAlSn saniye sonra oge kendiliginden alinir.</summary>
-        private void OtoAlKur(KjTipleri.Oge oge)
-        {
-            OtoAlDurdur(oge.Anahtar);
-            var t = new System.Windows.Forms.Timer { Interval = oge.OtoAlSn * 1000 };
-            t.Tick += (s, e) => OgeAl(oge.Anahtar);
-            otoAl[oge.Anahtar] = t;
-            t.Start();
-        }
+        private Task OgeVerAsync(KjTipleri.Oge o) => Islet(new() { Id = "oge:" + o.Anahtar,
+            Deger = o.Metin == null ? [] : [OgeMetni(o.Anahtar)],
+            Oto = Kontrol<CheckBox>("cbx_ogeoto_", o.Anahtar)?.Checked ?? true });
 
-        private void OtoAlDurdur(string anahtar)
-        {
-            if (!otoAl.Remove(anahtar, out var t)) return;
-            t.Stop();
-            t.Dispose();
-        }
+        private bool OgeAcik(string ad) => motor.Aktif.ContainsKey("oge:" + ad);
 
         /// <summary>Oge grubu (logo listesi) VER: listede secili ogeyi verir (Tag = grup adi).</summary>
         private async void btn_ogegrup_ver_Click(object? sender, EventArgs e)
@@ -1149,10 +909,10 @@ namespace __NS__
         {
             if (sender is not Button b) return;
             var secili = Kontrol<ComboBox>("cmb_ogegrup_", b.Tag as string)?.SelectedItem as KjTipleri.Oge;
-            if (secili != null && yayindakiOgeler.Contains(secili.Anahtar)) { OgeAl(secili.Anahtar); return; }
-            var acik = KjTipleri.Ogeler.Where(o => o.Grup == (b.Tag as string) && yayindakiOgeler.Contains(o.Anahtar)).ToList();
+            if (secili != null && OgeAcik(secili.Anahtar)) { OgeAl(secili.Anahtar); return; }
+            var acik = KjTipleri.Ogeler.Where(o => o.Grup == (b.Tag as string) && OgeAcik(o.Anahtar)).ToList();
             foreach (var o in acik) OgeAl(o.Anahtar);
-            if (ZorlaAl && acik.Count == 0 && secili != null && VizReji != null && VizReji.isConnected) VizReji.Start(Sahne, secili.Cikis);   // kayitta yok: yine de gonder
+            if (ZorlaAl && acik.Count == 0 && secili != null) OgeAl(secili.Anahtar);
         }
 
         /// <summary>Metinsiz oge AL butonlarinin ortak olayi (Tag = oge anahtari).</summary>
@@ -1161,57 +921,18 @@ namespace __NS__
             if (sender is Button al) OgeAl(al.Tag as string);
         }
 
-        private void OgeAl(string? anahtar)
+        private void OgeAl(string? ad)
         {
-            if (KjTipleri.OgeBul(anahtar) is not { } oge) return;
-            OtoAlDurdur(oge.Anahtar);
-            if (VizReji == null || !VizReji.isConnected) return;
-            if (yayindakiOgeler.Remove(oge.Anahtar)) VizReji.Start(Sahne, oge.Cikis);
-            if (OgeAlButonu(oge.Anahtar) is Button al)
-            {
-                _btnGrup.HandleAlClick(al);
-                al.Enabled = false;
-            }
-            Log.Log(oge.Etiket + " ALINDI", "");
+            if (ad != null) _ = Islet(new() { Id = "oge:" + ad, Islem = "al" });
         }
 
-        private void btn_TumunuAl_Click(object? sender, EventArgs e)
-        {
-            if (VizReji == null || !VizReji.isConnected) return;
-            VizrtExt.TekSefer = new HashSet<string>();
-            try
-            {
-                KjAl();
-                foreach (var alan in yayin.Keys.ToList()) AlanAl(alan, komut: true);   // ozel turler
-                foreach (var anahtar in yayindakiOgeler.ToList()) OgeAl(anahtar);
-                // Canli uygulamalardaki gibi duruma bakmadan: ana bant, isim / telefon turleri ve yazili logo her zaman alinir
-                if (ZorlaAl)
-                {
-                    CikislariGonder(KjTipleri.Tumu.Where(t => t.Kaynak == "isim" || t == KjTipleri.Coz("", cift: false)));
-                    foreach (var o in KjTipleri.Ogeler.Where(o => o.Metin != null)) VizReji.Start(Sahne, o.Cikis);
-                }
-            }
-            finally { VizrtExt.TekSefer = null; }
-            YayinDurumunuYaz();
-            _btnGrup.ResetAllGroups();
-            Log.Log("TÜMÜNÜ AL", "");
-        }
+        private void btn_TumunuAl_Click(object? sender, EventArgs e) => _ = Islet(new() { Islem = "tum" });
 
-        /// <summary>SIFIRLA sonrasi: komut gondermeden yayin durumunu temizler.</summary>
         private void YayinDurumunuSifirla()
         {
-            yayin.Clear();
-            aktifKulakcik = "";
-            yayindakiOgeler.Clear();
-            foreach (var a in otoAl.Keys.ToList()) OtoAlDurdur(a);
-            sonVer.Clear();
+            motor = RejiMotoru.Oku(KjTipleri.MotorPlani);
             VizrtExt.StageSifirla();
-            btn_KjAl.Enabled = true;
-            foreach (var ver in OzelButonlari()) if (OzelAlButonu(ver.Tag as string) is Button ozelAl) ozelAl.Enabled = true;
-            foreach (var ver in OgeVerButonlari()) if (OgeAlButonu(ver.Tag as string) is Button al) al.Enabled = false;
-            YayinDurumunuYaz();
-            _btnGrup.ResetAllGroups();
-            YayinIsaretiniTemizle();
+            PaneliYenile();
         }
 
         /// <summary>Secili satir icin basilacak ana butonu kalin mavi cerceveyle gosterir.</summary>
@@ -1219,8 +940,8 @@ namespace __NS__
         {
             foreach (var b in new[] { btn_tek_ver, btn_cift_ver }.Concat(OzelButonlari()))
             {
-                b.FlatAppearance.BorderSize = b == hedef ? 4 : 1;
-                b.FlatAppearance.BorderColor = b == hedef ? Color.Blue : Color.Black;
+                b.FlatAppearance.BorderSize = b == hedef ? 3 : 1;
+                b.FlatAppearance.BorderColor = b == hedef ? Color.FromArgb(11,64,91) : Color.FromArgb(12,114,79);
             }
         }
 

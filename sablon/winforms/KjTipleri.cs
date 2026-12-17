@@ -9,6 +9,7 @@ namespace __NS__
     /// <summary>Metinli KJ turu: giris/cikis director'u ve ust/alt metin container'i (tam yollar).</summary>
     public sealed class KjTipi
     {
+        public RejiDavranisi Davranis { get; init; } = new("ozel");
         public string Kod { get; init; } = "";
         public string Etiket { get; init; } = "";
         public string Giris { get; init; } = "";

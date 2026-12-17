@@ -32,6 +32,7 @@ KOK = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, KOK)
 from vizengine import VizClient, VizCommandBlocked, VizError
 from vizengine.template import build_scene_model, write_outputs
+from vizengine import reji
 from vizengine.analiz import analiz_et, rapor, yanit_kaydet
 from vizengine.uygulama import (UretimHatasi, taslak_plan, plan_oku, karsilastir, uygula, plani_tazele, kalici_alanlar, kontrol_farki)
 
@@ -45,7 +46,8 @@ def sahneyi_oku(a) -> dict:
         sahneler = list_scenes(a.via)
         if len(sahneler) > 1 and not a.scene:
             raise UretimHatasi(f"{a.via} icinde {len(sahneler)} sahne var; --scene ile birini secin: " + ", ".join(sahneler))
-        return read_via(a.via, a.scene)
+        from vizengine.karar import arsiv_oku
+        return arsiv_oku(a.via, a.scene)
     with VizClient("127.0.0.1", 6100) as cli:
         return build_scene_model(cli, "MAIN_SCENE", details=True)
 
@@ -67,6 +69,7 @@ def main():
     ap.add_argument("--via", help="engine yerine .via arsivinden oku")
     ap.add_argument("--scene", help=".via icindeki sahne adi")
     ap.add_argument("--model", help="daha once yazilmis tarama JSON'u")
+    ap.add_argument("--reji", metavar="DOSYA", help="Ortak reji kurallarını JSON dosyasından plana aktarır")
     ap.add_argument("--guncelle", action="store_true", help="mevcut uygulamayi sahneye gore guncelle (plan korunur)")
     ap.add_argument("--yeniden-planla", action="store_true",
                     help="guncellemede plani yeni analizden kur (ad/namespace/kelebek korunur, panel yeniden dizilir, elle eklenen kontroller kalir)")
@@ -123,6 +126,8 @@ def main():
                 plan = taslak_plan(model, an, eski["uygulama"], a.sahne, a.kelebek or eski.get("kelebek_klasoru", ""),
                                    eski["namespace"], jp)
                 kalici_alanlar(plan, eski)   # fon gibi elle girilen ayarlar yeniden planlamada da kalir
+                if "reji" in eski:
+                    plan["reji"] = eski["reji"]
             else:
                 plan = dict(eski, sahne=a.sahne, tarama=jp)
                 for not_ in plani_tazele(plan, an):
@@ -164,6 +169,11 @@ def main():
                 print(n)
 
         # 4) uret (+ derle)
+        if a.reji:
+            plan["reji"] = reji.oku(a.reji)
+        if "reji" in plan:
+            for kod, (profil, _) in reji.kurallar(plan).items():
+                print(f"Reji: {kod} -> {profil}")
         panel = a.yeniden_planla or (a.guncelle and kontrol_farki(plan_oku(hedef), plan))   # buton kumesi degistiyse panel yeniden dizilir
         ok, satirlar = uygula(plan, hedef, jp, guncelle=a.guncelle, arayuz=panel, derle_=not a.derleme)
         for satir in satirlar:
@@ -183,7 +193,7 @@ def main():
             print("\nSORULAR (rejiyle netlestirin, kumanda.json'u duzeltin, sonra vizuret.py --guncelle --arayuz):")
             for i, q in enumerate(an["sorular"], 1):
                 print(f"  {i}. {q}")
-    except (UretimHatasi, VizCommandBlocked, VizError, OSError) as e:
+    except (UretimHatasi, VizCommandBlocked, VizError, OSError, ValueError) as e:
         print("HATA:", e, file=sys.stderr)
         sys.exit(1)
 

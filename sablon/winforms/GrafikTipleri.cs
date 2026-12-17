@@ -9,6 +9,10 @@ namespace __NS__
     /// </summary>
     public sealed record GrafikGrup(string Ad, string Etiket, string? Giris, string? Cikis, IReadOnlyList<GrafikAlan> Alanlar)
     {
+        public string Bolum { get; init; } = "";
+        public string Ortak { get; init; } = Ad;
+        public string[] Sayfalar { get; init; } = [];
+        public GrafikAlan[] Resimler { get; init; } = [];
         public override string ToString() => Etiket;
     }
 

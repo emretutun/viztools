@@ -109,7 +109,15 @@ def build_scene_model(cli: VizClient, layer: str = "MAIN_SCENE",
         d["children"] = [cdict(ch) for ch in c.children]
         return d
 
+    sureler = {}
+    if details:
+        from .transition import aileler, sureleri_oku
+        gecisler, _, _ = aileler(directors)
+        if any(d["degisim"] for d in gecisler.values()):
+            sureler = sureleri_oku(cli, [x for d in gecisler.values()
+                                         for x in (d["giris"], d["degisim"], d["cikis"]) if x], layer)
     return {
+        **({"director_ms": sureler} if sureler else {}),
         "scene": {
             "name": scene_name, "path": scene_path, "layer": layer, "on_air": on_air,
             "scanned_at": _dt.datetime.now().isoformat(timespec="seconds"),

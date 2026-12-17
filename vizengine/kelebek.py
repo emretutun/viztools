@@ -24,8 +24,10 @@ from .gen_csharp import short_paths
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCENES = os.path.join(KOK, "scenes")
 
+_PEN = re.compile(r"^(?:PEN|PENCERE|WINDOW)[_\- ]", re.I)
 _ISIM = re.compile(r"^(ISIM|ISIM_TEXT|ISIMLIK|NAME|AD_SOYAD)[_\- ]?0*(\d+)$", re.I)
 _TITR = re.compile(r"^(TITLE|TITLE_TEXT|TITRE?_TEXT|TITRE?|UNVAN)[_\- ]?0*(\d+)$", re.I)
+_TEKLI = re.compile(r"(^|_)(TEKLI|SINGLE|1_?LI)(_|$)", re.I)
 _NUMARALI = re.compile(r"^(.*?)[_\- ]?0*(\d+)$")
 _ADET = re.compile(r"(^|_)(\d)_?(LI|LU|Lİ|LÜ)(_|$)", re.I)
 _TITR_IN = ("ISIM_TITRI_IN", "ISIM_TITRE_IN", "ISIM_TITR_IN", "TITR_IN", "TITRE_IN")
@@ -42,14 +44,17 @@ def kelebek_analiz(model: dict) -> dict | None:
         return c["name_path"] if not k or k.startswith("!") else k
 
     isim, titr, gruplar = {}, {}, {}
+    pen_isim, pen_titr = {}, {}
     for c in cons:
-        m = _ISIM.match(c["name"])
+        ad_kisa = _PEN.sub("", c["name"])
+        pen = ad_kisa != c["name"]
+        m = _ISIM.match(ad_kisa)
         if m:
-            isim.setdefault(int(m.group(2)), c)
+            (pen_isim if pen else isim).setdefault(int(m.group(2)), c)
             continue
-        m = _TITR.match(c["name"])
+        m = _TITR.match(ad_kisa)
         if m:
-            titr.setdefault(int(m.group(2)), c)
+            (pen_titr if pen else titr).setdefault(int(m.group(2)), c)
             continue
         m = _NUMARALI.match(c["name"])
         if m and re.search(r"ISIM", m.group(1), re.I) and "text" not in c:   # isimlik zemini / grubu: en ustteki
@@ -59,6 +64,21 @@ def kelebek_analiz(model: dict) -> dict | None:
 
     dirs = {d["name"].upper(): d["name_path"] for d in model["directors"] if d["name_path"].count("$") == 1}
     giris = dirs.get("IN") or dirs.get("GIRIS")
+    hareketli = bool(giris and dirs.get("BASA_CEK"))
+    tekli = bool(_TEKLI.search(ad) and re.search(r"(^|_)(PENCERE|PEN|WINDOW)(_|$)", ad, re.I))
+    kelebek = bool(re.search("KELEBEK", ad, re.I))
+    if not kelebek and re.search(r"(^|_)KJ(_|$)|TICKER", ad, re.I):
+        return None
+    if pen_isim:
+        # Konuşmacı alanları pencere isimlerinden bağımsızdır.
+        isim, titr = pen_isim, pen_titr
+    elif not isim and (kelebek or (tekli and hareketli)):
+        for alan, desen in ((isim, _ISIM), (titr, _TITR)):
+            bulunan = [c for c in cons if desen.match(c["name"] + "_1")]
+            if len(bulunan) == 1:
+                alan[1] = bulunan[0]
+    if len(isim) < 2 and not kelebek and not (hareketli and (_ADET.search(ad) or tekli or pen_isim)):
+        return None
     pencereler = []
     for n in sorted(isim):
         g = gruplar.get(n)
@@ -66,13 +86,6 @@ def kelebek_analiz(model: dict) -> dict | None:
         pencereler.append({"isim": yol(isim[n]), "titr": yol(titr[n]) if n in titr else None,
                            "gizle": yol(g) if g else None,
                            "titr_gizle": bool(n in titr and not giris and not (g and titr[n]["name_path"].startswith(g["name_path"] + "$")))})
-    # KJ sahnelerinde de ISIM_1 gibi tek bir alan olabilir: kelebek en az iki pencerelidir ya da adinda KELEBEK gecer
-    # Yazi alani olmayan kelebek (ANKARA_3LU gibi): adinda pencere sayisi var ve IN + BASA_CEK ile oynuyor
-    yazisiz = bool(_ADET.search(ad) and giris and dirs.get("BASA_CEK"))
-    if len(pencereler) < 2 and not yazisiz and not re.search(r"KELEBEK", ad, re.I):
-        return None
-    if re.search(r"(^|_)KJ(_|$)|TICKER", ad, re.I) and not re.search(r"KELEBEK", ad, re.I):
-        return None   # KJ sahnesinde de ISIM_1, ISIM_2 olabilir; o kelebek degildir
 
     gercek = [d for d in model["directors"] if re.search(r"[0-9A-Za-z]", d["name"]) and d["name"].lower() != "default"]
     akis = "director" if giris else ("duz" if pencereler else ("stage" if gercek else "duz"))
@@ -89,14 +102,28 @@ def kelebek_analiz(model: dict) -> dict | None:
         if klip:
             k["klip"] = klip["name_path"]
     m = _ADET.search(ad)
-    k["adet"] = len(pencereler) or (int(m.group(2)) if m else 0)
+    k["adet"] = len(pencereler) or (int(m.group(2)) if m else int(tekli))
+    if tekli:
+        k["bolum"] = "Grafik Haber"
+    if pen_isim and "YAZI_GELIS" in dirs:
+        for alan, desen in (("yazi", "YAZI"), ("aciklama_isim", r"ACIKLAMA_ISIM(?:_TEXT)?_?0?1"),
+                            ("aciklama_titr", r"ACIKLAMA_(?:TITRE?|UNVAN)(?:_TEXT)?_?0?1")):
+            aday = [c for c in cons if re.fullmatch(desen, c["name"], re.I)]
+            if len(aday) == 1:
+                k[alan] = yol(aday[0])
+        if "yazi" in k:
+            k.update(bolum="Grafik Haber", yazi_gelis=dirs["YAZI_GELIS"])
+    if re.search(r"TELEFON|PHONE", ad, re.I):
+        resimler = [c for c in cons if "ControlImage" in c.get("plugins", [])]
+        if len(resimler) == 1:
+            k.update(bolum="Pencere Telefon", foto=yol(resimler[0]))
     return {a: b for a, b in k.items() if b is not None}
 
 
 def etiket(ad: str) -> str:
     """4_LU_KELEBEK_V3 -> 4'lü KELEBEK V3; 2LI_DSF_SAG -> 2'li DSF SAĞ."""
     s = re.sub(r"(^|_)(\d)_?(LI|LU)(?=_|$)", lambda m: f"{m.group(1)}{m.group(2)}'{ {'LI': 'li', 'LU': 'lü'}[m.group(3).upper()] }", ad, flags=re.I)
-    tr = {"SAG": "SAĞ", "ESIT": "EŞİT", "DIK": "DİK"}
+    tr = {"SAG": "SAĞ", "ESIT": "EŞİT", "DIK": "DİK", "TEKLI": "TEKLİ", "IKILI": "İKİLİ", "ACIKLAMA": "AÇIKLAMA"}
     return " ".join(tr.get(p, p) for p in s.replace("_", " ").split())
 
 
@@ -209,7 +236,10 @@ def sahne_cs(plan: dict, cs) -> str:
                         for p in k.get("pencereler", []))
         ek = "".join(f", {ad} = {cs(k[alan])}" for ad, alan in (("Giris", "giris"), ("BasaCek", "basa_cek"), ("IsimIn", "isim_in"),
                                                               ("IsimOut", "isim_out"), ("TitrIn", "titr_in"), ("TitrOut", "titr_out"),
-                                                              ("Klip", "klip")) if k.get(alan))
+                                                              ("Bolum", "bolum"), ("Yazi", "yazi"), ("YaziGelis", "yazi_gelis"),
+                                                              ("AciklamaIsim", "aciklama_isim"), ("AciklamaTitr", "aciklama_titr"),
+                                                              ("Foto", "foto"), ("Klip", "klip")) if k.get(alan))
+        ek += f", Adet = {int(k.get('adet') or len(k.get('pencereler', [])))}"
         if k.get("_resim"):
             ek += f", Resim = {cs(k['_resim'])}"
         if k.get("gorunur"):

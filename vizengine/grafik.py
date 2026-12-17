@@ -12,12 +12,12 @@ Girisi olmayan grup ("SAHNE") sahnenin tamamidir: VER sahneyi katmana koyup anim
 """
 from __future__ import annotations
 
+import json
 import re
 
-from .analiz import analiz_et, _etiket
-from .gen_csharp import short_paths, tek_satir
-
-ALAN_SINIRI = 60     # bir grafikte gosterilen en cok yazi alani
+from .analiz import AnimasyonHedefleri, analiz_et, _etiket
+from .gen_csharp import short_paths
+from .grafik_duzen import tamamla
 
 
 def klasor_etiketi(klasor_yolu: str) -> str:
@@ -47,38 +47,36 @@ def _kisalt(alanlar: list[dict]) -> list[dict]:
 def grafik_analiz(model: dict, an: dict | None = None) -> dict:
     cons = model["containers"]
     kisa = short_paths(cons)
-    by_name: dict[str, list[dict]] = {}
-    for c in cons:
-        by_name.setdefault(c["name"], []).append(c)
+    hedefler = AnimasyonHedefleri(cons)
     sira = {c["name_path"]: i for i, c in enumerate(cons)}
     dir_by_yol = {d["name_path"]: d for d in model["directors"]}
 
     def alan(c):
         k = kisa.get(c["name_path"], "")
         return {"ad": c["name"], "yol": c["name_path"] if not k or k.startswith("!") else k,
-                "ornek": tek_satir(c.get("text") or "")[:60]}
+                "ornek": (c.get("text") or "").replace("\0","").rstrip("\r\n")}
 
     an = an or analiz_et(model)
     gruplar = []
     for g in an.get("_gruplar", []):
         if g["sinif"] in ("kopya", "yuva"):
             continue
-        yazili: dict[str, dict] = {}
-        for yol in g.get("kapsam", []):
-            for a in dir_by_yol.get(yol, {}).get("animated", []):
-                for c in by_name.get(a.get("container") or "", []):
-                    if "text" in c and not _ayirici(c):
-                        yazili[c["name_path"]] = c
-        alanlar = _kisalt([alan(c) for c in sorted(yazili.values(), key=lambda c: sira[c["name_path"]])][:ALAN_SINIRI])
-        gruplar.append({"ad": g["kod"], "etiket": _etiket(g["kod"]), "giris": g["giris"], "cikis": g["cikis"], "alanlar": alanlar})
+        kapsam = [dir_by_yol[yol] for yol in g.get("kapsam", []) if yol in dir_by_yol]
+        yazili = [c for c in hedefler.metinler(kapsam) if not _ayirici(c)]
+        alanlar = [alan(c) for c in sorted(yazili, key=lambda c: sira[c["name_path"]])]
+        gruplar.append({"ad": g["kod"], "etiket": _etiket(g["kod"]), "giris": g["giris"], "cikis": g["cikis"], "alanlar": alanlar,
+                        "_hedefler": {a.get("container") for d in kapsam for a in d.get("animated", [])}})
     if not gruplar:   # giris / cikis cifti yok: sahnenin tamami tek grafik
         yazili = [c for c in cons if "text" in c and c.get("active") is not False and not _ayirici(c)]
         gruplar.append({"ad": "SAHNE", "etiket": "SAHNE", "giris": None, "cikis": None,
-                        "alanlar": _kisalt([alan(c) for c in yazili][:ALAN_SINIRI])})
+                        "alanlar": [alan(c) for c in yazili]})
+    sekme = tamamla(model, gruplar, alan, lambda c: "text" in c and not _ayirici(c))
+    for g in gruplar:
+        _kisalt(g["alanlar"])
     ad = model["scene"]["name"]
     yol = model["scene"].get("path") or ""
     return {"anahtar": ad, "etiket": re.sub(r"[_ ]+", " ", ad).strip().upper(), "sahne": yol,
-            "klasor": klasor_etiketi(yol.rsplit("/", 1)[0]) if "/" in yol else "GRAFİK", "gruplar": gruplar}
+            "klasor": sekme or (klasor_etiketi(yol.rsplit("/", 1)[0]) if "/" in yol else "GRAFİK"), "gruplar": gruplar}
 
 
 def dogrula(plan: dict) -> list[str]:
@@ -101,8 +99,11 @@ def sahne_cs(plan: dict, cs) -> str:
         L.append(f"            new({cs(g['anahtar'])}, {cs(g['etiket'])}, {cs(g['sahne'])}, {cs(g.get('klasor') or 'GRAFİK')}, new GrafikGrup[]")
         L.append("            {")
         for gr in g["gruplar"]:
-            alanlar = ", ".join(f"new({cs(a['ad'])}, {cs(a['yol'])}, {cs(a.get('ornek') or '')})" for a in gr.get("alanlar", []))
-            L.append(f"                new({cs(gr['ad'])}, {cs(gr['etiket'])}, {cs(gr.get('giris'))}, {cs(gr.get('cikis'))}, new GrafikAlan[] {{ {alanlar} }}),")
+            alanlar = ", ".join(f"new({cs(a['ad'])}, {cs(a['yol'])}, {json.dumps(a.get('ornek') or '')})" for a in gr.get("alanlar", []))
+            sayfalar = ", ".join(cs(s) for s in gr.get("sayfalar", []))
+            resimler = ", ".join(f"new({cs(a['ad'])}, {cs(a['yol'])}, \"\")" for a in gr.get("resimler", []))
+            L.append(f"                new({cs(gr['ad'])}, {cs(gr['etiket'])}, {cs(gr.get('giris'))}, {cs(gr.get('cikis'))}, new GrafikAlan[] {{ {alanlar} }})"
+                     f" {{ Bolum={cs(gr.get('bolum',''))}, Ortak={cs(gr.get('ortak',gr['ad']))}, Sayfalar=[{sayfalar}], Resimler=[{resimler}] }},")
         L.append("            })" + (f" {{ Resim = {cs(g['_resim'])} }}" if g.get("_resim") else "") + ",")
     L += ["        };", "    }", "}", ""]
     return "\n".join(L)

@@ -31,16 +31,19 @@ dir_in_X / dir_intra_X / dir_out_X kalibi (Show Haber): oynatma "goster_devam"; 
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 from .gen_csharp import ident, render_csharp, short_paths, class_name, tek_satir
 from . import kelebek as _kelebek
 from . import grafik as _grafik
+from . import reji
 
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SABLON = os.path.join(KOK, "sablon", "winforms")
@@ -79,7 +82,7 @@ def model_oku(plan: dict, plan_klasoru: str) -> dict:
 
 def dogrula(plan: dict, model: dict) -> list[str]:
     """Plandaki her yolun sahnede bulundugunu kontrol eder; hata listesi doner."""
-    hatalar = []
+    hatalar = reji.dogrula(plan)
     dirs = {d["name_path"] for d in model["directors"]}
     kisa = {v.lstrip("!") for v in short_paths(model["containers"]).values() if v}
     tam = {c["name_path"] for c in model["containers"]}
@@ -180,11 +183,54 @@ def dogrula(plan: dict, model: dict) -> list[str]:
         dir_var(k["giris"], "kulakcik " + k["etiket"]); dir_var(k["cikis"], "kulakcik " + k["etiket"])
     for o in plan["ogeler"]:
         dir_var(o["giris"], "oge " + o["etiket"]); dir_var(o["cikis"], "oge " + o["etiket"])
+    if not hatalar:
+        akis = plan.get("reji", {}).get("akis", {})
+        for y in akis.get("director_ms", {}):
+            dir_var(y, "Director süresi")
+        for c in akis.get("ortuk_cikis", []):
+            for y in c:
+                dir_var(y, "Örtük çıkış")
+        for ad, oz in plan.get("reji", {}).get("akis", {}).get("kartlar", {}).items():
+            for y in oz.get("renk_yollari", []):
+                con_var(y, "Renk " + ad)
+            if oz.get("alt_cikis"):
+                dir_var(oz["alt_cikis"], "Alt satır " + ad)
+    from .akis import sayfa_dogrula
+    for s in plan.get("sayfalar", []):
+        dis = s.get("sahne")
+        sorun = sayfa_dogrula(s, fon or {})
+        if sorun:
+            hatalar.extend(sorun)
+            continue
+        def sayfa_yolu(y, tur, ad):
+            if not dis:
+                tur(y, ad)
+            elif not y or not y.startswith("$") or not y.isprintable() or "*" in y:
+                hatalar.append("Geçersiz dış hedef " + ad)
+        for alan in ("giris", "gecis", "cikis"):
+            sayfa_yolu(s.get(alan), dir_var, "Sayfa " + alan)
+        for alan in ("resim_grup", "metin_grup"):
+            if s.get(alan):
+                sayfa_yolu(s[alan], con_var, alan)
+        for ayar in s.get("fon_ayarlari", []):
+            sayfa_yolu(ayar["yol"], dir_var if ayar["tip"] == "director" else con_var, "Sayfa fonu")
+        if not s.get("alanlar") or not s.get("etiket"):
+            hatalar.append("Sayfa etiketi ve alanları gerekli")
+        for ad, yol, tip in s.get("alanlar", []):
+            sayfa_yolu(yol, con_var, "Sayfa " + ad)
+            if not yol or tip not in ("IMAGE", "GEOM*TEXT"):
+                hatalar.append("Geçersiz sayfa alanı " + ad)
     anahtarlar = [b["anahtar"] for b in plan["bantlar"]]
     if len(set(anahtarlar)) != len(anahtarlar):
         hatalar.append("bantlar: ayni anahtar birden fazla")
     hatalar += _kelebek.dogrula(plan)
     hatalar += _grafik.dogrula(plan)
+    if not hatalar and plan.get("reji", {}).get("akis"):
+        from .akis import plan_hazirla
+        try:
+            plan_hazirla(plan)
+        except ValueError as exc:
+            hatalar.append(str(exc))
     return hatalar
 
 
@@ -192,15 +238,18 @@ def dogrula(plan: dict, model: dict) -> list[str]:
 #  URETILEN C# DOSYALARI
 # =========================================================================
 BANT_ALANI = "altbant"
-SABLON_SURUMU = 14          # Main.Kj.cs / KjTipleri.cs mantigi degisince artar; guncellemede eski surum yenilenir
-SABLON_MANTIK = ("Main.Kj.cs", "KjTipleri.cs", "VizrtExt.cs", "KelebekForm.cs", "KelebekTipleri.cs",
+SABLON_SURUMU = 24
+GRAFIK_TASARIMLARI = ("GrafikForm", "GrafikSayfasi", "GrafikAlani", "SkorSatiri",
+                      "KelebekForm", "KelebekSatiri", "KelebekAciklama", "KelebekTelefon")
+SABLON_MANTIK = ("Main.Kj.cs", "Main.Sayfa.cs", "KjTipleri.cs", "RejiDavranisi.cs", "VizrtExt.cs", "KelebekForm.cs", "KelebekTipleri.cs",
                  "GrafikForm.cs", "GrafikTipleri.cs",
                  "Program.cs", os.path.join("REBase", "Vizrt.cs"))   # son ikisi: dokum modu
 
 
 def sablon_surumu(proje: str) -> int:
     try:
-        m = re.search(r"viztools-sablon:\s*(\d+)", open(os.path.join(proje, "Main.Kj.cs"), encoding="utf-8-sig").read())
+        with open(os.path.join(proje, "Main.Kj.cs"), encoding="utf-8-sig") as f:
+            m = re.search(r"viztools-sablon:\s*(\d+)", f.read())
     except OSError:
         return 0
     return int(m.group(1)) if m else 1
@@ -208,17 +257,45 @@ def sablon_surumu(proje: str) -> int:
 
 def sablonu_yenile(proje: str, plan: dict) -> list[str]:
     """Eski sablonla uretilmis uygulamada kumanda mantigini (Main.Kj.cs, KjTipleri.cs) yeniler; eskisi .yedek olarak kalir."""
-    if sablon_surumu(proje) >= SABLON_SURUMU:
+    eski_surum = sablon_surumu(proje)
+    if eski_surum >= SABLON_SURUMU:
         return []
-    for f in SABLON_MANTIK:
+    dosyalar = {14: ("RejiDavranisi.cs", "KjTipleri.cs", "Main.Kj.cs", "Main.Sayfa.cs"),
+                15: ("Main.Kj.cs", "Main.Sayfa.cs")}.get(eski_surum, SABLON_MANTIK)
+    if eski_surum in (17,18,19):
+        dosyalar = ("Main.Kj.cs",)
+    if eski_surum == 16:
+        dosyalar = ("Main.Kj.cs", "Main.Sayfa.cs")
+    if eski_surum == 20:
+        dosyalar = ("Main.Kj.cs",)
+    if eski_surum in (21, 22, 23):
+        dosyalar = ("Main.Kj.cs",)
+    dosyalar = (*dosyalar, "Program.cs", os.path.join("REBase", "Vizrt.cs"))
+    dosyalar = tuple(dict.fromkeys((*dosyalar, "GrafikTipleri.cs", "GrafikForm.cs", "GrafikDuzen.cs",
+                                   "KelebekTipleri.cs", "KelebekForm.cs")))
+    dosyalar += ("RejiMotoru.cs", "Main.Motor.cs", "GecisKatmani.cs")
+    # Eski ana formun kendi yerleşimini ve ona bağlı kodu birlikte koru.
+    if not (Path(proje) / "Main.Panel.cs").exists():
+        dosyalar += ("Main.Panel.cs",)
+    dosyalar = tuple(dict.fromkeys((*dosyalar, *(ad + ".cs" for ad in GRAFIK_TASARIMLARI))))
+    dosyalar += tuple(ad + ".Designer.cs" for ad in GRAFIK_TASARIMLARI
+                      if not (Path(proje) / (ad + ".Designer.cs")).exists())
+    for f in dosyalar:
         hedef = os.path.join(proje, f)
-        if os.path.exists(hedef) and not os.path.exists(hedef + ".yedek"):   # ilk yedek korunur
-            os.replace(hedef, hedef + ".yedek")
-        s = open(os.path.join(SABLON, f), encoding="utf-8").read()
+        Path(hedef).parent.mkdir(parents=True, exist_ok=True)
+        with open(os.path.join(SABLON, f), encoding="utf-8") as kaynak:
+            s = kaynak.read()
         s = s.replace("__NS__", plan["namespace"]).replace("__BASLIK__", plan["uygulama"]).replace("__SAHNE__", plan["sahne"])
-        open(hedef, "w", encoding="utf-8-sig").write(s)
-    return ["Kumanda mantigi yeni surume gecirildi (Main.Kj.cs, KjTipleri.cs, VizrtExt.cs). Eski dosyalar .yedek olarak duruyor; "
-            "bu dosyalara elle kod eklediyseniz yedekten tasiyin."]
+        if os.path.exists(hedef):
+            yedek = hedef + ".yedek"
+            i = 1
+            while os.path.exists(yedek):
+                yedek = hedef + f".{i}.yedek"
+                i += 1
+            shutil.copy2(hedef, yedek)
+        with open(hedef, "w", encoding="utf-8-sig") as cikti:
+            cikti.write(s)
+    return ["Şablon güncellendi: " + ", ".join(dosyalar) + ". Elle eklenen kodu .yedek dosyalarından kontrol edin."]
 
 
 def _cs(s: str | None) -> str:
@@ -227,7 +304,7 @@ def _cs(s: str | None) -> str:
     return '"' + tek_satir(s).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def _onizleme_resimleri(plan: dict, proje: str) -> None:
+def _onizleme_resimleri(plan: dict, proje: str, ek: str = "") -> None:
     """
     Kelebek ve grafik sahnelerinin onizleme resimlerini (kalem["resim"]: arsivden cikarilmis JPEG) uygulamaya kopyalar:
     ShowData\\onizleme\\<ad>.jpg; kaleme "_resim" (uygulama klasorune gore yol) yazilir. Resmi olmayan kalemde "_resim" silinir.
@@ -240,18 +317,18 @@ def _onizleme_resimleri(plan: dict, proje: str) -> None:
         if not kaynak or not os.path.exists(kaynak):
             continue
         os.makedirs(hedef, exist_ok=True)
-        ad = re.sub(r"[^A-Za-z0-9_.-]+", "_", f"{i:02d}_{k['anahtar']}") + ".jpg"
+        ad = re.sub(r"[^A-Za-z0-9_.-]+", "_", f"{ek}{i:02d}_{k['anahtar']}") + ".jpg"
         shutil.copyfile(kaynak, os.path.join(hedef, ad))
         k["_resim"] = "ShowData\\onizleme\\" + ad
     # eski uygulamada proje dosyasinda kopyalama kurali yoksa ekle
     for f in os.listdir(proje):
         if f.endswith(".csproj"):
             yol = os.path.join(proje, f)
-            s = open(yol, encoding="utf-8-sig").read()
+            s = Path(yol).read_text(encoding="utf-8-sig")
             if "ShowData\\onizleme" not in s and '<None Update="ShowData\\scenes.txt;' in s:
                 s = s.replace('<None Update="ShowData\\scenes.txt;',
                               '<None Update="ShowData\\onizleme\\**" CopyToOutputDirectory="PreserveNewest" />\n    <None Update="ShowData\\scenes.txt;', 1)
-                open(yol, "w", encoding="utf-8-sig").write(s)
+                Path(yol).write_text(s, encoding="utf-8-sig")
 
 
 def cakismalar(plan: dict) -> list[tuple[str, str]]:
@@ -270,13 +347,17 @@ def cakismalar(plan: dict) -> list[tuple[str, str]]:
 
 
 def sahne_cs(plan: dict, model: dict | None = None) -> str:
+    from .akis import plan_hazirla
+    motor = json.dumps(plan_hazirla(plan), ensure_ascii=True, separators=(",", ":"))
     ns = plan["namespace"]
+    kurallar = reji.kurallar(plan)
     kaynaklar = {o["kod"]: o.get("kaynak", "liste") for o in plan["ozeller"]}
     L = ["// <auto-generated>",
          f"//   viztools ureticisi tarafindan kumanda.json'dan yazildi. Elle duzenlemeyin;",
          f"//   sahne degisince: vizuret.py --plan kumanda.json --hedef . --guncelle",
          "// </auto-generated>", "", f"namespace {ns}", "{",
          "    public static partial class KjTipleri", "    {",
+         f"        internal const string MotorPlani = {json.dumps(motor)};",
          f"        public const string SahneYolu = {_cs(plan['sahne'])};", "",
          "        public static readonly IReadOnlyList<KjTipi> Tumu = new List<KjTipi>", "        {"]
     bant_kodlari = {k for b in plan["bantlar"] for k in (b["tek"], b["cift"], b.get("alt_satir")) if k}
@@ -289,7 +370,7 @@ def sahne_cs(plan: dict, model: dict | None = None) -> str:
             yuva = ", Yuvalar = new KjYuva[] { " + ", ".join(
                 f"new({_cs(y['giris'])}, {_cs(y['ust'])}, {_cs(y.get('alt'))}, {_cs(y.get('cikis') or t['cikis'])}"
                 + (f", {_cs(y['ayirac'])}" if y.get("ayirac") else "") + ")" for y in t["yuvalar"]) + " }"
-        ek = ""
+        ek = ", Davranis = " + reji.csharp(*kurallar[t["kod"]])
         if kaynaklar.get(t["kod"], "liste") != "liste":
             ek += f", Kaynak = {_cs(kaynaklar[t['kod']])}"
         if t.get("ayirac"):
@@ -337,7 +418,13 @@ def sahne_cs(plan: dict, model: dict | None = None) -> str:
           "        /// <summary>Ust uste binen grafik ciftleri: biri verilirken oburu ekrandaysa once o alinir.</summary>",
           "        public static readonly (string A, string B)[] Cakismalar = new (string, string)[] { "
           + ", ".join(f"({_cs(a)}, {_cs(b)})" for a, b in cakismalar(plan)) + " };"]
-    L += ["", "        public static readonly IReadOnlyList<string> FonSecenekleri = new List<string>", "        {"]
+    L += ["", "        public static readonly SayfaTipi[] Sayfalar = new SayfaTipi[]", "        {"]
+    for s in plan.get("sayfalar", []):
+        alanlar = ", ".join(f"new({_cs(ad)}, {_cs(yol)}, {str(tip == 'IMAGE').lower()})"
+                            for ad, yol, tip in s["alanlar"])
+        L.append(f"            new({_cs(s['etiket'])}, {_cs(s['giris'])}, {_cs(s['gecis'])}, "
+                 f"{_cs(s['cikis'])}, new SayfaAlani[] {{ {alanlar} }}),")
+    L += ["        };", "", "        public static readonly IReadOnlyList<string> FonSecenekleri = new List<string>", "        {"]
     L += [f"            {_cs(x)}," for x in fon.get("secenekler", [])]
     L += ["        };", "", f"        public const string FonVarsayilan = {_cs(fon.get('varsayilan') or '')};", "",
           "        public static readonly IReadOnlyList<FonAyari> FonAyarlari = new List<FonAyari>", "        {"]
@@ -668,10 +755,29 @@ def kumanda_kontrolleri(plan: dict, model: dict | None = None) -> tuple[list, in
     return ctl, y + 6
 
 
+def designer_kontrolleri(plan, model):
+    """Düğme stillerini form açılırken değiştirme. Designer'a ilk değerleri yaz."""
+    kontroller, yukseklik = kumanda_kontrolleri(plan, model)
+    for ad, tur, satirlar in kontroller:
+        if tur != "Button":
+            continue
+        ver = ad.endswith("_ver")
+        zemin = "Color.FromArgb(12, 128, 84)" if ver else "Color.FromArgb(239, 244, 248)"
+        yazi = "Color.White" if ver else "Color.FromArgb(23, 45, 64)"
+        punto = 12 if ad in ("btn_tek_ver", "btn_cift_ver", "btn_KjAl") else 8 if ad.endswith("_gozat") else 9
+        satirlar[:] = [s for s in satirlar if not s.startswith(tuple(
+            ad + "." + isim + " =" for isim in ("BackColor", "ForeColor", "FlatStyle", "UseVisualStyleBackColor", "Font")))]
+        satirlar[:0] = [f"{ad}.BackColor = {zemin};", f"{ad}.ForeColor = {yazi};",
+                        f"{ad}.FlatStyle = FlatStyle.Flat;", f"{ad}.FlatAppearance.BorderSize = 0;",
+                        f'{ad}.Font = new Font("Segoe UI", {punto}F, FontStyle.Bold);',
+                        f"{ad}.UseVisualStyleBackColor = false;", f"{ad}.AutoEllipsis = true;"]
+    return kontroller, yukseklik
+
+
 def onizleme(plan: dict, model: dict | None = None) -> dict:
     """
     Uygulama uretilmeden panelin yerlesimi: uretecin Designer'a yazacagi kontrollerin ayni hesabi (kumanda_kontrolleri)
-    ve pencerenin sabit bolgeleri. Arayuz bunu olcekli cizer. Koordinatlar KJ sekmesinin ic alani (1462 x 681).
+    ve pencerenin sabit bolgeleri. Arayuz bunu olcekli cizer. Koordinatlar ust seridin altindaki alana gore.
     """
     ctl, gerek = kumanda_kontrolleri(plan, model)
     kontroller = []
@@ -698,27 +804,33 @@ def onizleme(plan: dict, model: dict | None = None) -> dict:
                            "ad": ad, "tur": tur, "x": int(yer.group(1)), "y": int(yer.group(2)), "w": int(boy.group(1)),
                            "h": int(boy.group(2)), "metin": metin, "renk": renk.group(1) if renk else "",
                            "pasif": ad.startswith("btn_oge_") and ad.endswith("_al"), "secili": "Checked = true" in s})
-    uzun = gerek > 427   # designer_kumanda_yaz ile ayni yerlesim kurali
-    kumanda = {"x": 818, "y": 34 if uzun else 200, "w": 638, "h": 593 if uzun else 427}
-    liste = {"x": 312, "y": 34, "w": 500 if uzun else 1144, "h": 335 if uzun else 160}
-    degerler = {"x": 312, "y": 375 if uzun else 200, "w": 500, "h": 300 if uzun else 475}
+    # Main.Panel çalışma görünümü. Kumanda içindeki birimler tasarımcı koordinatlarıdır.
+    kumanda = {"x": 1036, "y": 6, "w": 638, "h": 704}
+    liste = {"x": 292, "y": 6, "w": 738, "h": 514}
+    degerler = {"x": 292, "y": 526, "w": 738, "h": 232}
     ozel_liste = any(o.get("kaynak", "liste") == "liste" for o in plan.get("ozeller", []))
     tek_bant = len(plan.get("bantlar", [])) == 1 and not ozel_liste
-    sutunlar = ["SIRA"] + ([] if tek_bant else ["BANT / TÜR"]) + (["KULAKÇIK"] if plan.get("kulakciklar") else []) \
-        + ["SATIR 1 / ÜST", "SATIR 2 / ALT"]
+    liste_tipleri = {b[x] for b in plan["bantlar"] for x in ("tek","cift")}
+    liste_tipleri.update(o["kod"] for o in plan["ozeller"] if o.get("kaynak","liste") == "liste")
+    cift = any(t.get("alt") and t["kod"] in liste_tipleri for t in plan["turler"]) or any(
+        b.get("alt_satir") for b in plan["bantlar"])
+    sutunlar = ["NO"] + ([] if tek_bant else ["TÜR"]) + (["KULAKÇIK"] if plan.get("kulakciklar") else []) \
+        + (["ÜST SATIR", "ALT SATIR"] if cift else ["KJ METNİ"])
     try:
-        ornek = ornek_liste(plan, model)["bolumler"][0]["kjler"][:5] if model else []
+        ornek = ornek_liste(plan, model)["bolumler"][0]["kjler"][:13] if model else []
     except (KeyError, IndexError):
         ornek = []
     etiket = {t["kod"]: t["etiket"] for t in plan.get("turler", [])}
+    etiket.update({b["tek"]:b["etiket"] for b in plan["bantlar"] if b["tek"]==b["cift"]})
     return {
-        "pencere": {"w": 1462, "h": 681}, "kumanda": kumanda, "liste": liste, "degerler": degerler,
-        "bolumler": {"x": 6, "y": 66, "w": 300, "h": 609}, "tumunu_al": {"x": 818, "y": 633, "w": 638, "h": 42},
+        "pencere": {"w": 1680, "h": 764}, "kumanda": kumanda, "liste": liste, "degerler": degerler,
+        "bolumler": {"x": 6, "y": 6, "w": 280, "h": 514}, "tumunu_al": {"x": 1036, "y": 716, "w": 638, "h": 42},
+        "cift": cift, "ornek": ornek[0] if ornek else {},
         "sutunlar": sutunlar,
         "satirlar": [[str(i + 1)] + ([] if tek_bant else [etiket.get(k["tur"], k["tur"])]) + ([""] if plan.get("kulakciklar") else [])
-                     + [k["satir1"], k["satir2"]] for i, k in enumerate(ornek)],
+                     + [k["satir1"]] + ([k["satir2"]] if cift else []) for i, k in enumerate(ornek)],
         "isimler": [list(x) for x in isim_ornekleri(plan, model)],
-        "kontroller": kontroller, "gerek": gerek, "tasma": gerek > 593,
+        "kontroller": kontroller, "gerek": gerek, "tasma": gerek > kumanda["h"],
         "kelebek": len(plan.get("kelebekler", [])), "grafik": len(plan.get("grafikler") or []), "uygulama": plan.get("uygulama") or "",
     }
 
@@ -739,8 +851,8 @@ def designer_kumanda_yaz(designer: str, plan: dict, model: dict | None = None) -
             d = d[:m.start()] + d[son:]
         d, n3 = re.subn(rf"^        private [\w.]+ {ad};\n", "", d, flags=re.M)
 
-    ctl, gerek = kumanda_kontrolleri(plan, model)
-    anchors = ["            grp_Kumanda = new GroupBox();" + NL, "            grp_Kumanda.BackColor = Color.LightGray;" + NL,
+    ctl, gerek = designer_kontrolleri(plan, model)
+    anchors = ["            grp_Kumanda = new GroupBox();" + NL, "            grp_Kumanda.Name = \"grp_Kumanda\";" + NL,
                "            grp_Kumanda.Text = \"KUMANDA\";" + NL, "        private GroupBox grp_Kumanda;" + NL]
     for a in anchors:
         if a not in d:
@@ -751,6 +863,9 @@ def designer_kumanda_yaz(designer: str, plan: dict, model: dict | None = None) -
                    for i, (a, _, L) in enumerate(ctl))
     d = d.replace(anchors[2], anchors[2] + blok, 1)
     d = d.replace(anchors[3], anchors[3] + "".join(f"        private {t} {a};{NL}" for a, t, _ in ctl), 1)
+    if "kaydir.Controls.Add(grp_Kumanda);" in d:
+        d = re.sub(r"grp_Kumanda\.Size = new Size\(638, \d+\)", f"grp_Kumanda.Size = new Size(638, {max(110, gerek)})", d)
+        return d, notlar
 
     # yerlesim (tasarim yuksekligi 681). Kumanda 427 px'e sigiyorsa: KJ listesi ustte boydan boya, kumanda sag altta.
     # Sigmiyorsa (ISIMLER listesi, FON, cok buton): canli uygulamalardaki gibi listeler solda, kumanda sagda boydan boya.
@@ -762,7 +877,7 @@ def designer_kumanda_yaz(designer: str, plan: dict, model: dict | None = None) -
                "lbl_KjBaslik": ((312, 6), (1144, 24), f"{A}Top | {A}Left | {A}Right")}
     else:
         if gerek > 593:
-            notlar.append(f"Kumanda paneli cok kalabalik ({gerek} px); bazi kontroller tasabilir, Designer'da duzenleyin.")
+            notlar.append(f"Kumanda yüksekliği {gerek} px. Dar ekranlarda alt kontroller kaydırılarak kullanılır.")
         yer = {"grp_Kumanda": ((818, 34), (638, 593), f"{A}Top | {A}Bottom | {A}Left | {A}Right"),
                "pnl_Degerler": ((312, 375), (500, 300), f"{A}Bottom | {A}Left"),
                "dgv_KjListesi": ((312, 34), (500, 335), f"{A}Top | {A}Bottom | {A}Left"),
@@ -775,6 +890,27 @@ def designer_kumanda_yaz(designer: str, plan: dict, model: dict | None = None) -
             if n != 1:
                 raise UretimHatasi("Main.Designer.cs yerlesim satiri bulunamadi: " + desen)
     return d, notlar
+
+
+def _ana_tasarimi_yaz(proje: str, plan: dict, model: dict, *, yeni: bool) -> list[str]:
+    """Yalnızca üreticinin son yazdığı içerik değişmediyse ana formu yeniden düzenle."""
+    hedef = Path(proje, "Main.Designer.cs")
+    imza = Path(proje, ".viztools", "Main.Designer.sha256")
+    def ozet(metin):
+        return hashlib.sha256(metin.encode("utf-8")).hexdigest()
+
+    if not yeni and (not imza.is_file() or not hedef.is_file() or
+                     imza.read_text(encoding="ascii").strip() != ozet(hedef.read_text(encoding="utf-8-sig"))):
+        return ["Main.Designer.cs korundu. Tasarım elle düzenlenmiş veya eski sürümle üretilmiş. "
+                "Yeni kumanda düzenini görmek için ayrı bir klasöre üretin."]
+    # Visual Studio'nun yeniden biçimlendirdiği C# üzerinde metin değişimi yapma.
+    kaynak = Path(SABLON, "Main.Designer.cs").read_text(encoding="utf-8-sig")
+    kaynak = kaynak.replace("__NS__", plan["namespace"]).replace("__BASLIK__", plan["uygulama"])
+    tasarim, notlar = designer_kumanda_yaz(kaynak, plan, model)
+    hedef.write_text(tasarim, encoding="utf-8-sig")
+    imza.parent.mkdir(exist_ok=True)
+    imza.write_text(ozet(tasarim), encoding="ascii")
+    return notlar + ([] if yeni else ["Kumanda paneli yeniden dizildi."])
 
 
 # =========================================================================
@@ -797,7 +933,9 @@ Sahne: `{plan['sahne']}`{('  ·  Kelebekler: `' + plan['kelebek_klasoru'] + '`')
 |---|---|
 | `kumanda.json` | Plan (reji kararlari). Degisiklik buradan yapilir. |
 | `{ns}/KjTipleri.Sahne.cs`, `{ns}/VizScenes/*.cs` | Uretici. Elle duzenlenmez. |
-| `{ns}/Main.Designer.cs` kumanda paneli | Uretici ilk kez yazar; Designer'da elle duzenlenebilir. `--arayuz` ile yeniden dizilir (elle eklenenler kalir). |
+| `{ns}/Main.Designer.cs` | Ana form. Elle düzenleme algılanırsa `--arayuz` bile bu dosyayı değiştirmez. |
+| `GrafikForm.cs`, `KelebekForm.cs`, `GrafikSayfasi.cs` | Visual Studio'da Shift+F7 ile yerleşimi düzenleyin. |
+| `GrafikAlani.cs`, `SkorSatiri.cs`, `KelebekSatiri.cs`, `KelebekAciklama.cs`, `KelebekTelefon.cs` | Tekrarlanan alanların ortak tasarımları. |
 | `{ns}/Main.Kj.cs`, `Main.cs`, digerleri | Sablon kodu (sahneden bagimsiz). |
 
 Kumanda: TEKLI / CIFTLI KJ VER + BANT secimi + KULAKCIK secimi; ozel turler kendi butonuyla
@@ -823,21 +961,21 @@ def sahne_yolunu_guncelle(proje: str, plan: dict) -> list[str]:
     sahne_dir, sahne_ad = plan["sahne"].rstrip("/").rsplit("/", 1)
     sp = os.path.join(proje, "ShowData", "scenes.txt")
     if os.path.exists(sp):
-        s = open(sp, encoding="utf-8").read()
+        s = Path(sp).read_text(encoding="utf-8")
         yeni, n = re.subn(r"basepath[ \t]*=[^\n]*\n(\s*)KJ_Scenes[ \t]*=[^\n]*",
                           lambda m: f"basepath = {sahne_dir}/\n{m.group(1)}KJ_Scenes = {sahne_ad}", s, count=1)
         if n == 0:
             notlar.append("UYARI: ShowData/scenes.txt icinde 'basepath' + 'KJ_Scenes' satirlari bulunamadi; sahne yolunu elle duzeltin: "
                           + plan["sahne"])
         elif yeni != s:
-            open(sp, "w", encoding="utf-8").write(yeni)
+            Path(sp).write_text(yeni, encoding="utf-8")
             notlar.append("Sahne yolu guncellendi (ShowData/scenes.txt): " + plan["sahne"])
     cp = os.path.join(proje, "CSceneDataController.cs")
     if os.path.exists(cp):
-        s = open(cp, encoding="utf-8-sig").read()
+        s = Path(cp).read_text(encoding="utf-8-sig")
         yeni = re.sub(r'(public string KJ_Scenes \{ get; set; \} = )"[^"]*";', r"\1KjTipleri.SahneYolu;", s, count=1)
         if yeni != s:
-            open(cp, "w", encoding="utf-8-sig").write(yeni)
+            Path(cp).write_text(yeni, encoding="utf-8-sig")
     return notlar
 
 
@@ -845,15 +983,19 @@ def sahne_yolunu_guncelle(proje: str, plan: dict) -> list[str]:
 #  ANA AKIS
 # =========================================================================
 def uret(plan_yolu: str, hedef: str, guncelle: bool = False, arayuz: bool = False) -> list[str]:
+    from .programlar import programlari_oku, birlestir, katalog_cs
     plan = plan_oku(plan_yolu)
     model = model_oku(plan, os.path.dirname(os.path.abspath(plan_yolu)))
     hatalar = dogrula(plan, model)
     if hatalar:
         raise UretimHatasi("Plan sahneyle uyusmuyor:\n  - " + "\n  - ".join(hatalar))
 
+    profiller = programlari_oku(plan, model)
+    katalog = katalog_cs(profiller)
     ns = plan["namespace"]
     proje = os.path.join(hedef, ns)
-    rapor = []
+    rapor = [f"Program: {ad} | {p['sahne']} | {len(p.get('grafikler', []))} grafik, {len(p.get('kelebekler', []))} kelebek"
+             for ad, _, p, _ in profiller]
 
     if not guncelle:
         if os.path.exists(hedef) and os.listdir(hedef):
@@ -863,32 +1005,30 @@ def uret(plan_yolu: str, hedef: str, guncelle: bool = False, arayuz: bool = Fals
         scenes = f"basepath = {sahne_dir}/\nKJ_Scenes = {sahne_ad}\n"
         if plan.get("kelebek_klasoru"):
             scenes += f"\n// Kelebekler (GRAFIK-1, BACK_LAYER)\nbasepath = {plan['kelebek_klasoru'].rstrip('/')}/\n"
-        for kok, _, dosyalar in os.walk(SABLON):
+        for kok, altlar, dosyalar in os.walk(SABLON):
+            altlar[:] = [d for d in altlar if d not in {"bin", "obj", ".vs"}]
             for f in dosyalar:
                 kaynak = os.path.join(kok, f)
                 rel = os.path.relpath(kaynak, SABLON).replace("__NS__", ns)
                 hedef_dosya = os.path.join(proje, rel)
                 os.makedirs(os.path.dirname(hedef_dosya), exist_ok=True)
-                s = open(kaynak, encoding="utf-8").read()
+                s = Path(kaynak).read_text(encoding="utf-8")
                 s = (s.replace("__NS__", ns).replace("__BASLIK__", plan["uygulama"])
                       .replace("__SAHNE__", plan["sahne"]).replace("__SCENES__", scenes))
-                open(hedef_dosya, "w", encoding="utf-8-sig" if f.endswith(".cs") else "utf-8").write(s)
+                Path(hedef_dosya).write_text(s, encoding="utf-8-sig" if f.endswith(".cs") else "utf-8")
         # csproj: ornek liste de cikti klasorune gitsin
         pj = os.path.join(proje, f"{ns}.csproj")
-        s = open(pj, encoding="utf-8").read()
+        s = Path(pj).read_text(encoding="utf-8")
         if "kj_list.ornek.json" not in s:
             s = s.replace("ShowData\\DenyIPlist.txt\"", "ShowData\\DenyIPlist.txt;ShowData\\kj_list.ornek.json\"")
-        open(pj, "w", encoding="utf-8").write(s)
+        Path(pj).write_text(s, encoding="utf-8")
         with open(os.path.join(proje, "ShowData", "kj_list.ornek.json"), "w", encoding="utf-8") as f:
             json.dump(ornek_liste(plan, model), f, ensure_ascii=False, indent=2)
         # Designer kumanda paneli
-        dp = os.path.join(proje, "Main.Designer.cs")
-        d, notlar = designer_kumanda_yaz(open(dp, encoding="utf-8-sig").read(), plan, model)
-        open(dp, "w", encoding="utf-8-sig").write(d)
-        rapor += notlar
+        rapor += _ana_tasarimi_yaz(proje, plan, model, yeni=True)
         # depo dosyalari
-        open(os.path.join(hedef, ".gitignore"), "w", encoding="utf-8").write("bin/\nobj/\n.vs/\n*.user\n")
-        open(os.path.join(hedef, "CLAUDE.md"), "w", encoding="utf-8").write(claude_md(plan, KOK))
+        Path(os.path.join(hedef, ".gitignore")).write_text("bin/\nobj/\n.vs/\n*.user\n", encoding="utf-8")
+        Path(os.path.join(hedef, "CLAUDE.md")).write_text(claude_md(plan, KOK), encoding="utf-8")
         r = subprocess.run(["dotnet", "new", "sln", "-n", ns, "-o", hedef, "--force"], capture_output=True, text=True)
         # SDK surumune gore .sln ya da .slnx olusur
         sln = next((os.path.join(hedef, f"{ns}{u}") for u in (".slnx", ".sln") if os.path.exists(os.path.join(hedef, f"{ns}{u}"))), None)
@@ -907,10 +1047,11 @@ def uret(plan_yolu: str, hedef: str, guncelle: bool = False, arayuz: bool = Fals
         if not os.path.isdir(proje):
             raise UretimHatasi(f"Proje klasoru yok: {proje} (yeni uygulama icin --guncelle olmadan calistirin)")
         rapor += sahne_yolunu_guncelle(proje, plan)
+        eski_surum = sablon_surumu(proje)
         yenilendi = sablonu_yenile(proje, plan)
         if yenilendi:
             rapor += yenilendi
-            arayuz = True   # yeni mantik panelde yeni kontroller bekler; panel yeniden dizilir
+            arayuz = arayuz or eski_surum < 14   # 14 -> 15 yalnızca davranış değişikliği
         eski_plan = os.path.join(hedef, "kumanda.json")
         if os.path.exists(eski_plan):
             eski = json.load(open(eski_plan, encoding="utf-8"))
@@ -922,22 +1063,27 @@ def uret(plan_yolu: str, hedef: str, guncelle: bool = False, arayuz: bool = Fals
                 if b - a:
                     rapor.append(f"{alan}: eklendi -> {sorted(b - a)}")
         if arayuz:
-            dp = os.path.join(proje, "Main.Designer.cs")
-            d, notlar = designer_kumanda_yaz(open(dp, encoding="utf-8-sig").read(), plan, model)
-            open(dp, "w", encoding="utf-8-sig").write(d)
-            rapor += notlar + ["Kumanda paneli yeniden dizildi."]
+            rapor += _ana_tasarimi_yaz(proje, plan, model, yeni=False)
         elif any(x.startswith(("bantlar:", "kulakciklar:", "ozeller:", "ogeler:")) for x in rapor):
             rapor.append("Panelde yeni/kalkan buton var: --arayuz ile yeniden dizin ya da Designer'da elle ekleyin/silin.")
         rapor.append(f"Guncellendi: {proje}")
 
     # her iki modda: sahneye bagli dosyalar
-    with open(os.path.join(proje, "KjTipleri.Sahne.cs"), "w", encoding="utf-8-sig") as f:
-        f.write(sahne_cs(plan, model))
-    _onizleme_resimleri(plan, proje)
-    with open(os.path.join(proje, "KelebekTipleri.Sahne.cs"), "w", encoding="utf-8-sig") as f:
-        f.write(_kelebek.sahne_cs(plan, _cs))
-    with open(os.path.join(proje, "GrafikTipleri.Sahne.cs"), "w", encoding="utf-8-sig") as f:
-        f.write(_grafik.sahne_cs(plan, _cs))
+    for _, kod, p, _ in profiller:
+        _onizleme_resimleri(p, proje, kod + "_" if len(profiller) > 1 else "")
+    Path(proje, "Programlar.g.cs").write_text(katalog, encoding="utf-8-sig")
+    # Sadece kendi oluşturduğumuz kısayolu güncelle.
+    baslat = Path(hedef, "Prova_Ac.bat")
+    imza = "@echo off\nrem viztools-offline\n"
+    if not baslat.exists() or baslat.read_bytes().replace(b"\r\n", b"\n").startswith(imza.encode()):
+        exe = rf"{ns}\bin\Debug\net8.0-windows\{ns}.exe"
+        baslat.write_text(imza + 'cd /d "%~dp0"\n'
+                          + f'if not exist "{exe}" (\n  echo Once uygulamayi derleyin.\n  pause\n  exit /b 1\n)\n'
+                          + f'start "" "{exe}" /prova\n', encoding="ascii")
+    for sinif, yaz in (("KjTipleri", sahne_cs), ("KelebekTipleri", lambda p, m: _kelebek.sahne_cs(p, _cs)),
+                       ("GrafikTipleri", lambda p, m: _grafik.sahne_cs(p, _cs))):
+        kaynak = birlestir([yaz(p, m) for _, _, p, m in profiller], sinif)
+        Path(proje, sinif + ".Sahne.cs").write_text(kaynak, encoding="utf-8-sig")
     vs = os.path.join(proje, "VizScenes")
     os.makedirs(vs, exist_ok=True)
     for eski in os.listdir(vs):

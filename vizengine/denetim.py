@@ -64,13 +64,17 @@ def denetle(model: dict, an: dict) -> dict:
         ad = g["kod"]
         if g.get("tekil_degil"):
             ekle("uyari", ad, "Yazı alanının adı sahnede birden fazla yerde geçiyor; uygulama ilk bulduğuna yazar, yanlış yere gidebilir.",
-                 "Bu grafiğin yazı container'larına sahnede tekil adlar verin.")
-        if g["metin_sayisi"] > 2:
+                 "Uygulama → Sorular bölümünde tam yolu seçin veya yazı alanlarına tekil adlar verin.")
+        if g["metin_sayisi"] > 2 and g["sinif"] != "sayfali":
             ekle("uyari", ad, f"{g['metin_sayisi']} yazı alanı var; uygulama yalnızca ilk ikisine (üst ve alt satır) yazar.",
-                 "Bir grafikte en çok iki yazı alanı olsun. Sayfalı grafik (ROLL, FLOT, DUA) henüz desteklenmiyor.")
+                 "Standart bantta yalnızca değişecek iki yazıyı animasyona bağlayın.")
         if g["sinif"] == "sayfali":
-            ekle("uyari", ad, "Sayfa sayfa ilerleyen bir grafik gibi görünüyor (" + ", ".join(g["diger_alt_director"]) + "). "
-                 "Araç bunu henüz üretmiyor; uygulamaya alınmaz.", "Şimdilik elle eklenir.")
+            if any(k["id"] == "sayfa:" + ad for k in an.get("kararlar", [])):
+                ekle("bilgi", ad, "Sayfa geçişi ve veri kaynakları eşleşti.",
+                     "Prova ile kontrol edin. Yeni uygulamaya eklemek için Uygulama → Sorular bölümünü kullanın.")
+            else:
+                ekle("uyari", ad, "Sayfa geçişi ve veri kaynakları doğrulanamadı.",
+                     "Ayrıntılı .via dosyasındaki giriş, geçiş ve kaynak alanlarını kontrol edin.")
         elif g["diger_alt_director"] and g["sinif"] in ("tur", "oge", "kulakcik"):
             ekle("bilgi", ad, "Giriş ve çıkış dışında başka animasyonlar da var (" + ", ".join(g["diger_alt_director"]) + "); uygulama bunları oynatmaz.")
         if g["sinif"] == "oge" and re.search(_YAZILI_AD, ad.upper()) and not g.get("dir_kalip"):

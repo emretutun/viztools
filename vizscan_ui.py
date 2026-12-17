@@ -16,7 +16,8 @@ from tkinter import ttk, filedialog, messagebox
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vizengine import VizClient, VizCommandBlocked, VizError
 from vizengine.template import build_scene_model, write_outputs, render_markdown
-from vizengine.via import read_via, list_scenes, ViaError
+from vizengine.via import list_scenes, ViaError
+from vizengine.karar import arsiv_oku
 from vizengine.gen_csharp import write_csharp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -315,7 +316,7 @@ class App(tk.Tk):
                 scene = self._choose_scene(scenes, os.path.basename(path))
                 if scene is None:
                     return
-            model = read_via(path, scene)
+            model = arsiv_oku(path, scene)
         except (ViaError, OSError) as e:
             self._fail(e)
             return

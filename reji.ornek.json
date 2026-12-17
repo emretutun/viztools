@@ -1,0 +1,13 @@
+{
+  "varsayilan": {
+    "tekrari_atla": true,
+    "liste_ilerlet": true,
+    "tiklama_ms": 600
+  },
+  "profiller": {
+    "bant_tek": { "yuva_dondur": true },
+    "bant_cift": { "yuva_dondur": false, "bos_altta_tekli": true },
+    "isim": { "yuva_dondur": true, "ayiraci_yonet": true, "gecis_ms": 250 },
+    "resimli": { "yenileme_ms": 650, "resim_ms": 250 }
+  }
+}

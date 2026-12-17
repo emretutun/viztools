@@ -36,31 +36,31 @@ Canli uygulamalara dokunulmaz; bu belge onlarin yerine gecen bilgidir.
 | Sahne her VER'de degil, yuklu degilse yuklenir | Hepsi (`SceneLoadCheck`) | Sablon `SahneyiHazirla` |
 | VER'den sonra listede bir alt satira gecilir; F7 KJ AL, F8 TUMUNU AL | Hepsi | Sablonda var |
 
-## dir_in / dir_intra / dir_out kalibi (Show Haber: `ShowHaber2016-2`)
+## Director tabanlı Transition Logic ve Show Haber örneği
 
-`SHOW_TV_ANAHABER` uygulamasinin kataloglari ve komut notlari okunarak cikarildi (o notlar eski yayin otomasyonunun
-Engine konsol loglarina dayaniyor). Vizrt Transition Logic eklentisi degildir (Toggle / ControlText yok): tek buyuk sahne,
-her grafigin `dir_in_X`, `dir_out_X` ve bantlarda `dir_intra_X` director'u, yazilar `edt_txt_...` alanlarinda.
+Genel [geçiş analizi](TRANSITION_LOGIC.md) director, yazı ve script ilişkilerini inceler.
+`ShowHaber2016-2` taramasının alan eşlemelerinde `SHOW_TV_ANAHABER` kataloğundan, geçiş davranışında `show_reji` Vizrt kodundan yararlanıldı.
+Director adları tek başına Vizrt Toggle veya Control eklentilerinin kullanılıp kullanılmadığını göstermez.
 
 | Kural | Sahnede | viztools'ta |
 |---|---|---|
 | Animasyon basa sarilip devam ettirilir: `DIRECTOR*X SHOW 0.0`, `DIRECTOR*X CONTINUE` | Butun grafikler (logla dogrulandi) | `oynatma: "goster_devam"` (analiz bu kalipta kendisi secer) |
-| `STAGE START` sahne yuklendikten sonra BIR KEZ gonderilir (her animasyonda degil; dongu animasyonlari bundan sonra doner) | `StartStageOnce` | Sablon `VizrtExt.Start` |
-| Sahne ana katmana konunca stage basa sarilir: `RENDERER*MAIN_LAYER*STAGE SHOW 0.0` (yoksa sahnenin kayitli hali gorunur) | `EnsureSceneLoaded` | Sablon `SahneyiHazirla` -> `KatmaniBasaSar` |
+| İlk VER'de gerekirse sahne başlatılır | `SceneResetEnabled` | `sahne_sifirla` ile `STAGE SHOW 0.0` ve `STAGE START` |
+| Aynı katmanda başka bir sahne açıksa işlem durdurulur | `GET_OBJECT` | `GecisKatmani` sahne yolunu ve ON AIR durumunu denetler |
 | Adresleme katman uzerinden: `RENDERER*MAIN_LAYER*TREE*$ad`, `RENDERER*MAIN_LAYER*STAGE*DIRECTOR*ad` (`$` yok). Artist duzenleme modunda reddedilir; On Air olmali | `VizCommands` | Sablon `VizrtExt` (yalnizca KJ sahnesi icin) |
 | AL yalnizca ekranda oldugu bilinen grafigi alir: ekranda olmayan grafigin cikisi basa sarilinca grafik bir an gorunur | `OutKj`: "Ekranda alt bant yok" | Bu kalipta zorla AL kapali (`ZorlaAl`) |
 | Bant ekrandayken yeni yazi: yazi yazilir, `dir_intra_X` oynar; sahne yaziyi kupun arka yuzune kendisi kopyalar | haber, siyah, ozel haber, sicak haber, son dakika | `turler[].degisim`; yuva gerekmez |
-| Bes bant turu ayni gizli alana yazar; once grubu gorunur yapilir | `edt_txt_haber`, `sub_edt_txt_haber_group` | Degisim director'u olan turler ayni yazi alanini alir; `turler[].gorunur` |
+| Beş bant türü aynı alana yazar ve girişten önce grubu görünür yapar | `edt_txt_haber`, `sub_edt_txt_haber_group` | Aynı dalda tek uygun ortak alan önerilir. Birden fazla aday varsa reji seçer. |
 | Yazi alani adindan: `dir_in_spikerkj` -> `edt_txt_spiker`, `whatsapp` -> `edt_txt_whatsapp_tel`, `yerkj` -> `edt_txt_haber_yer` | | Analiz `_edt_alani`; eslesmeyen (az sonra -> `edt_txt_akanyazi`) `ogrenilen`'den |
 | Ture ozel sag ust logo bantla girer cikar | `ozelhaberlogo`, `sicak_haber_logo`, `sondakikalogo` | Banda bagli KULAKCIK |
 | Program logosu her bantla girer, KJ AL ile cikar | `haberlogo` | `ogeler[].bantla` |
 | Logolar tek listeden verilir (LOGO VER / LOGO AL) | hbk, sbnd, neler, bih, bhd | `ogeler[].grup: "logo"`: tek acilir liste + VER / AL |
-| CANLI / YER: yer yazisi + canli etiketi birlikte | `dir_in_canli_yerkj` + `dir_in_canli` | `turler[].ek_giris`, `ek_cikis` |
+| CANLI / YER | CANLI etiketi ve yer yazısı | `birlikte_ver`, `birlikte_al` |
 
-Varsayim (o uygulamanin notlarinda da varsayim; eski otomasyonun loguyla kesinlesir): bant turu degisince eski cikis,
-bekleme, yeni giris; alt bant AL'da logonun birlikte inmesi; muhabir ve kamera KJ'nin spikerle ayni kalipta olmasi.
-Uretilmeyenler: flot sahneleri (arka katman, `dir_in_flot` / `dir_out_flot`), ROLLCAPTION, kendi biten akan yazinin
-durum takibi, `END_TIME` okuyup animasyon suresince kilitleme.
+Şablon 19'da geçiş sırasının referansı `show_reji` Vizrt kodudur. Sabit 2 saniye kaldırıldı.
+CANLI / YER hem girişte hem çıkışta önce CANLI'yı işler. Başlangıç ve katman temizliği [geçiş ayarlarına](TRANSITION_LOGIC.md) bağlıdır.
+AZ SONRA için bitiş biliniyorsa süre dolunca tekrar OUT gönderilmiyor. Bu bir süre tahmini. Gerçek oynatma sonu bildirimi alınmıyor.
+Arka katman FLOT ve ROLLCAPTION bu karşılaştırmanın dışında.
 
 ## Panel sadelestirme: her grup ayri buton degildir
 

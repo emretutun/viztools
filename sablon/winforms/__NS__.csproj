@@ -13,6 +13,16 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Update="Main.cs;GrafikForm.cs;KelebekForm.cs" SubType="Form" />
+    <Compile Update="GrafikSayfasi.cs;GrafikAlani.cs;SkorSatiri.cs;KelebekSatiri.cs;KelebekAciklama.cs;KelebekTelefon.cs" SubType="UserControl" />
+    <Compile Update="Main.Panel.cs;Main.Kj.cs;Main.Motor.cs;Main.Sayfa.cs" DependentUpon="Main.cs" />
+    <Compile Update="GrafikDuzen.cs" DependentUpon="GrafikSayfasi.cs" />
+    <Compile Update="*.Designer.cs">
+      <DependentUpon>$([System.IO.Path]::GetFileNameWithoutExtension('%(Filename)')).cs</DependentUpon>
+    </Compile>
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- REBase (NTR Show kopyasi) Timer'i System.Windows.Forms.Timer olarak kullanir; ortuk System.Threading cakisiyor -->
     <Using Remove="System.Threading" />
   </ItemGroup>

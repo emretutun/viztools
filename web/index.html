@@ -14,15 +14,15 @@
     <div class="brand">
       <div class="logo">V</div>
       <div>
-        <div class="brand-name">viztools</div>
-        <div class="brand-sub">sahneyi yalnızca okur</div>
+        <div class="brand-name">VizTools</div>
+        <div class="brand-sub">Reji tasarım aracı</div>
       </div>
     </div>
 
     <nav class="adimlar" aria-label="Adımlar">
       <button class="adim active" data-sayfa="sahne" type="button">
         <span class="adim-no">1</span>
-        <span class="adim-y"><b>Sahne</b><small id="adimSahne">Sahneyi seçin</small></span>
+        <span class="adim-y"><b>Kaynak</b><small id="adimSahne">Sahneyi seçin</small></span>
       </button>
       <span class="adim-ok" aria-hidden="true"></span>
       <button class="adim" data-sayfa="den" type="button" disabled title="Önce bir sahne yükleyin">
@@ -33,7 +33,12 @@
       <span class="adim-ok" aria-hidden="true"></span>
       <button class="adim" data-sayfa="uyg" type="button" disabled title="Önce bir sahne yükleyin">
         <span class="adim-no">3</span>
-        <span class="adim-y"><b>Uygulama</b><small>Tasarla ve üret</small></span>
+        <span class="adim-y"><b>Tasarım</b><small>Uygulamayı oluştur</small></span>
+      </button>
+      <span class="adim-ok" aria-hidden="true"></span>
+      <button class="adim" data-sayfa="prova" type="button" disabled title="Önce bir sahne yükleyin">
+        <span class="adim-no">4</span>
+        <span class="adim-y"><b>Prova</b><small>Komutları dene</small></span>
       </button>
     </nav>
 
@@ -48,8 +53,8 @@
     <!-- 1) SAHNE -->
     <section class="sayfa" id="sayfaSahne">
       <div class="sayfa-bas">
-        <h1>Hangi sahnenin reji uygulamasını yapacağız?</h1>
-        <p class="muted">Üç yoldan biriyle sahneyi yükleyin. Sahne yalnızca okunur; hiçbir şey değiştirilmez.</p>
+        <h1>Reji uygulaması oluştur</h1>
+        <p class="muted">Kayıtlı bir projeden devam et veya yeni sahneler ekle.</p>
       </div>
 
       <section class="yuklu" id="yuklu" hidden>
@@ -60,13 +65,25 @@
           <div class="chips" id="chips"></div>
         </div>
         <div class="yuklu-btn">
-          <button class="btn primary big" data-git="den" type="button">Devam: sahne denetimi</button>
-          <button class="btn" data-git="uyg" type="button">Doğrudan uygulamaya geç</button>
+          <button class="btn primary big" data-git="den" type="button">Sahneyi denetle</button>
+          <button class="btn" data-git="uyg" type="button">Tasarımı aç</button>
         </div>
       </section>
 
       <div class="kaynaklar">
-        <section class="kaynak oncelikli">
+        <nav class="kaynak-menu" aria-label="Sahne kaynağı">
+          <button type="button" data-kaynak="kayit" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v10H3Z M3 10h18"/></svg><span>Kayıtlı projeler<small>KJ, grafik ve kelebekler</small></span></button>
+          <button type="button" data-kaynak="arsiv" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5Z M14 3v6h5 M12 18v-6m-3 3 3-3 3 3"/></svg><span>.via arşivi<small>Tek sahne veya klasör</small></span></button>
+          <button type="button" data-kaynak="tarama" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v6l4 2"/></svg><span>Önceki taramalar<small>Tek sahneyle devam et</small></span></button>
+          <button type="button" data-kaynak="artist" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-4 0h8M5 11h4l2-4 3 7 2-3h3"/></svg><span>Viz Artist<small>Açık sahneyi tara</small></span></button>
+        </nav>
+
+        <section class="kaynak" id="kayit">
+          <div class="kaynak-h"><b>Kayıtlı projeler</b><span class="muted">Projenin KJ ve grafiklerini kontrol edip tasarıma geç.</span></div>
+          <div id="kayitListesi" aria-live="polite">Projeler aranıyor…</div>
+          <button class="btn" type="button" id="yeniArsiv">＋ Yeni arşiv aç</button>
+        </section>
+        <section class="kaynak" id="artist" hidden>
           <div class="kaynak-h">
             <b>Artist'te açık sahne</b>
             <span class="muted small" id="engineSahne">Engine kontrol ediliyor…</span>
@@ -85,7 +102,7 @@
           </details>
         </section>
 
-        <section class="kaynak">
+        <section class="kaynak" id="arsiv" hidden>
           <div class="kaynak-h">
             <b>.via dosyası</b>
             <span class="muted small">Engine kapalıyken, dışa aktarılmış arşivden okur</span>
@@ -97,11 +114,12 @@
           <div id="recent" class="recent"></div>
         </section>
 
-        <section class="kaynak">
+        <section class="kaynak" id="tarama" hidden>
           <div class="kaynak-h">
             <b>Önceki taramalar</b>
             <span class="muted small">Daha önce taranmış bir sahneyi yeniden açar</span>
           </div>
+          <input type="search" class="input" id="taramaAra" placeholder="Sahne adı ara…" aria-label="Sahne adı ara">
           <div id="taramalar" class="recent kaydir"></div>
         </section>
       </div>
@@ -109,13 +127,15 @@
       <div class="warn" id="warn" hidden></div>
 
       <section class="proje" id="proje" hidden>
+        <div class="pr-geri"><button type="button" class="btn" id="kaynakGeri">← Kaynaklara dön</button><button type="button" class="btn" id="arsivGeri">Sahne seçimini değiştir</button></div>
         <div class="proje-bas">
           <div>
             <h2>Program klasörü</h2>
-            <div class="muted small" id="projeAciklama">Uygulamada kullanılacak sahneleri klasör klasör işaretleyin. Her klasör, uygulamadaki GRAFİK penceresinde bir sekme olur; KJ klasöründen seçilen sahne ana paneldir.</div>
+            <div class="muted small" id="projeAciklama">KJ, grafik ve kelebek sahnelerini işaretleyin. Okuduktan sonra aynı uygulamaya birden fazla program ekleyebilir, her birine farklı sahneler atayabilirsiniz.</div>
           </div>
           <label class="fl proje-kok">Program klasörü<select id="projeKok" class="select"></select></label>
         </div>
+        <div class="pr-bas"><input id="projeAra" class="input" type="search" placeholder="Klasör veya sahne ara…" aria-label="Klasör veya sahne ara"><button class="btn" id="projeTum">Görünenleri seç</button><button class="btn" id="projeTemizle">Seçimi temizle</button></div>
         <div id="projeKlasorler"></div>
         <div class="proje-alt">
           <span class="muted small" id="projeSayi"></span>
@@ -130,18 +150,22 @@
 
     <!-- 3) UYGULAMA -->
     <div class="uyg rj" id="uyg" hidden>
+      <div class="rj-ozet">
+        <div><b id="uBaslik">Uygulama tasarımı</b><span class="muted" id="uOzet"></span></div>
+        <button type="button" class="btn" id="uProgramlar">Programları düzenle</button>
+      </div>
       <div class="rj-ust">
         <div class="seg rj-mod">
           <button class="seg-b active" data-mod="yeni">Yeni uygulama</button>
-          <button class="seg-b" data-mod="guncelle">Mevcut uygulamayı güncelle</button>
+          <button class="seg-b" data-mod="guncelle">Mevcut uygulama</button>
         </div>
         <div class="mod-yeni rj-alan">
-          <label class="fl">Uygulama adı<input id="uAd" class="input" placeholder="NTR Yeni Program"></label>
+          <label class="fl">Uygulama adı<input id="uAd" class="input" placeholder="Örn. Akşam Haberleri"></label>
         </div>
         <div class="mod-guncelle rj-alan" hidden>
           <label class="fl">Güncellenecek uygulama<select id="uMevcut" class="select"></select></label>
         </div>
-        <button class="btn rj-ayr-b" id="btnAyrinti" type="button" title="Uygulamanın yazılacağı klasör ve KJ sahnesinin Graphic Hub yolu">Klasör ve sahne yolu</button>
+        <button class="btn rj-ayr-b" id="btnAyrinti" type="button">Ayarlar</button>
         <button class="btn primary big rj-uret" id="btnUret">Uygulamayı üret ve derle</button>
       </div>
 
@@ -150,12 +174,26 @@
         <label class="fl mod-guncelle" hidden>Listede yoksa uygulamanın klasör yolu <span class="muted">(yazıp Enter)</span><input id="uMevcutYol" class="input mono" placeholder="C:\\...\\NTR_Program"></label>
         <label class="fl">KJ sahnesinin Graphic Hub yolu<input id="uSahne" class="input mono" placeholder="/SHOW_TV_2025/REJI/PROGRAM/KJ/KJ_SAHNESI"></label>
         <div class="muted small rj-bilgi"><span id="uSahneIpucu"></span> <span id="uMevcutBilgi"></span></div>
+        <label class="fl">Reji kuralları
+          <select class="select" id="uRejiMod">
+            <option value="koru">Mevcut kuralları koru</option>
+            <option value="dosya">JSON dosyasından yükle</option>
+            <option value="sifirla">Şablon varsayılanlarına dön</option>
+            <option value="analiz">Sahnenin güncel kurallarını ve sayfalarını al</option>
+          </select>
+        </label>
+        <label class="fl" id="uRejiSec" hidden>Ortak kural dosyası
+          <input class="input" type="file" id="uRejiDosya" accept=".json,application/json">
+        </label>
+        <div class="muted small rj-bilgi" id="uRejiBilgi"></div>
       </div>
 
+      <div class="rj-yol"><span id="uKonum"></span><button type="button" class="proje-hepsi" id="uYolDegis">Değiştir</button></div>
       <div class="sonuc" id="uSonuc" hidden>
-        <pre class="out log" id="uLog"></pre>
+        <strong id="uDurum" role="status"></strong>
+        <details id="uLogDetay"><summary>Derleme ayrıntıları</summary><pre class="out log" id="uLog"></pre></details>
         <div class="row" id="uSonucBtn" hidden>
-          <button class="btn" id="btnKlasor">Klasörü aç</button>
+          <button class="btn" id="btnKlasor">Çıktı klasörünü aç</button>
           <button class="btn" id="btnCozum">Visual Studio'da aç</button>
         </div>
       </div>
@@ -204,6 +242,103 @@
     </div>
 
     <!-- Sahne agaci (gelismis) -->
+    <section class="sayfa" id="prova" hidden>
+      <div class="sayfa-bas">
+        <h1 id="pAd">Reji provası</h1>
+        <p class="muted" id="pKip">Simülasyon açık. Komutlar yalnızca burada gösterilir.</p>
+      </div>
+      <div class="pYerel" id="pYerel" hidden>
+        <div><strong>Yerel Engine · 127.0.0.1:6100</strong>
+          <div id="pBagDurum" role="status">Artist’te test sahnesini açın. Kontrol yalnızca sahne bilgisini okur.</div>
+        </div>
+        <button class="btn" id="pKontrol">Engine’i kontrol et</button>
+        <button class="btn primary" id="pEtkin" hidden>Komut gönderimini aç</button>
+        <button class="btn" id="pDurdur" hidden>Simülasyona dön</button>
+      </div>
+      <div class="pGovde">
+        <div class="card">
+          <h2>Grafik listesi</h2>
+          <label id="pFonEtiket" hidden>Fon<select class="input" id="pFon"></select></label>
+          <input type="search" id="pAra" placeholder="Grafik ara" aria-label="Grafik ara" autocomplete="off">
+          <div id="pBulunamadi" class="muted small" hidden>Eşleşen grafik yok.</div>
+          <div id="pKartlar"></div>
+          <div id="pKestirme" class="pButon"></div>
+          <details><summary>Özel reji kuralları</summary>
+            <p>Yalnızca bu provada uygulanır. Kural değişince prova başa döner.</p>
+            <input type="file" id="pKural" accept=".json">
+            <button class="btn" id="pOto">Otomatik kurallara dön</button>
+          </details>
+          <div class="muted small" id="pKuralDurum"></div>
+        </div>
+        <div class="card">
+          <h2 id="pBaslik">Grafik seçin</h2>
+          <div class="muted mono" id="pYol"></div>
+          <div class="pGecis" id="pGecis" hidden></div>
+          <form id="pForm">
+            <div id="pRota" hidden>
+              <div id="pHedef" class="muted small"></div>
+              <label>Motor<select class="input" id="pMotor"><option value="grafik">Grafik 1</option><option value="reji">KJ Reji</option></select></label>
+            </div>
+            <label id="pModEtiket" hidden>Gösterim<select class="input" id="pMod"><option value="resim">Görsel</option><option value="metin">DVE metni</option></select></label>
+            <div id="pAlan"></div>
+            <label id="pKonumKutu" hidden>Simülasyonda INTRA konumu (ms)
+              <input class="input" id="pKonum" type="number" min="0" max="60000" value="0">
+            </label>
+            <div id="pBirlikte"></div>
+            <label id="pSureEtiket" hidden><input type="checkbox" id="pSure" checked> Otomatik al</label>
+            <div class="pButon">
+              <button class="btn primary" id="pVer">VER</button>
+              <button class="btn" id="pVerGuncelle" title="Kapalıysa ver, açıksa yalnız veriyi güncelle" hidden>VER / GÜNCELLE</button>
+              <button class="btn" id="pGuncelle" title="Animasyon oynatmadan açık kartın verisini değiştir" hidden>SADECE VERİ</button>
+              <button type="button" class="btn" id="pAl">AL</button>
+              <button type="button" class="btn" id="pKopyala" hidden>Açık bandın metnini al</button>
+              <button type="button" class="btn" id="pF7">F7 · Çıkış</button>
+              <button type="button" class="btn" id="pTum">F8 · Tümünü al</button>
+              <button type="button" class="btn" id="pAlt" hidden>F6 · Alt satırı al</button>
+            </div>
+          </form>
+          <details id="pZaman">
+            <summary id="pSaat">Prova saati</summary>
+            <label>İşlemden önce geçecek süre (ms)<input id="pMs" type="number" min="0" max="3600000" step="1" value="2000"></label>
+            <button class="btn" id="pBekle">Sadece süreyi ilerlet</button>
+          </details>
+          <h3>Provada açık grafikler</h3>
+          <div id="pAktif"></div>
+          <div class="pButon">
+            <button class="btn" id="pGeri">Geri al</button>
+            <button class="btn" id="pTemiz">Sıfırla</button>
+            <button class="btn" id="pKaydet">Dökümü indir</button>
+          </div>
+          <div id="pHata" role="alert"></div>
+        </div>
+        <div class="card">
+          <h2>Komut sırası</h2>
+          <div class="muted small" id="pAciklama">Son işlem üstte. Simülasyon saati yalnızca işlem yaptığınızda ilerler.</div>
+          <div class="mono" id="pLog" aria-live="polite"></div>
+        </div>
+        <details id="pGecisler" class="card pGenis" hidden>
+          <summary id="pGecisBaslik">Transition Logic</summary>
+          <div id="pGecisUyari" class="muted small"></div>
+          <div id="pGecisListe"></div>
+        </details>
+        <details class="card pGenis" open>
+          <summary id="pOzet">Davranışlar ve dayanakları</summary>
+          <div id="pNeden"></div>
+        </details>
+        <details class="card pGenis">
+          <summary>Görüntü kontrolü</summary>
+          <p>Beklenen kareyi ve kendi aldığınız Viz çıktısını aynı boyutta seçin. Görüntüler tarayıcıda kalır. Kırmızı pikseller farkı gösterir.</p>
+          <div class="pButon">
+            <label>Beklenen <input id="pRef" type="file" accept="image/png,image/jpeg"></label>
+            <label>Çıktı <input id="pSon" type="file" accept="image/png,image/jpeg"></label>
+            <label>Kanal toleransı <input id="pEsik" type="number" min="0" max="255" value="8"></label>
+            <button class="btn" id="pKiyas">Karşılaştır</button>
+          </div>
+          <p id="pFark" role="status"></p>
+          <canvas id="pTuval" hidden></canvas>
+        </details>
+      </div>
+    </section>
     <section class="sayfa agac" id="sayfaAgac" hidden>
       <div class="toolbar">
         <div class="tabs">
@@ -255,5 +390,6 @@
 <div class="toast" id="toast" hidden></div>
 <script src="/app.js"></script>
 <script src="/uyg.js"></script>
+<script src="/prova.js"></script>
 </body>
 </html>

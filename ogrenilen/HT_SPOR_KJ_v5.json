@@ -1,5 +1,95 @@
 {
   "aciklama": "Canli NTR HTSPOR uygulamasinin kodundan ogrenildi (yalnizca okunarak).",
+  "reji_profili": "haber",
+  "adaylar": [
+    "ozel:CANLI",
+    "oge:ht_spor_amerikada"
+  ],
+  "akis": {
+    "bant_oncesi": [
+      "oge:yazi_sol"
+    ],
+    "f7": [
+      "oge:program_logo",
+      "ozel:KJ_ISIM_1",
+      "ozel:TELEFON_1"
+    ],
+    "tum": [
+      "bant",
+      "oge:program_logo",
+      "ozel:LOKASYON",
+      "ozel:KJ_ISIM_1",
+      "ozel:TELEFON_1",
+      "ozel:TELEFON_FOTOLU"
+    ],
+    "kartlar": {
+      "ozel:LOKASYON": {
+        "ikinci_basista_al": true,
+        "zorla_al": true
+      },
+      "ozel:TELEFON_1": {
+        "ilk_cikis": true
+      },
+      "oge:program_logo": {
+        "ikinci_basista_al": true,
+        "zorla_al": true,
+        "temizle": [
+          "(PT)"
+        ],
+        "renk": [
+          242,
+          242,
+          242
+        ],
+        "renk_yollari": [
+          "$logo_text",
+          "$logo_text_in",
+          "$logo_text_glow"
+        ]
+      },
+      "oge:yazi_sol": {
+        "sonra_ms": 300,
+        "zorla_al": true
+      }
+    },
+    "kestirmeler": [
+      {
+        "oge": "program_logo",
+        "metin": "CANLI YAYIN",
+        "fon": "SD KIRMIZI"
+      },
+      {
+        "oge": "program_logo",
+        "metin": "SON DURUM",
+        "fon": "SD KIRMIZI"
+      }
+    ]
+  },
+  "sayfa_baglari": {
+    "FLOT": {
+      "sahne": "/HT_SPOR_2025/REJI/KJ/FLOT_V1",
+      "motor": "grafik",
+      "resim_grup": "$FLOT_IMAGE_GROUP",
+      "metin_grup": "$FLOT_DVE_GROUP",
+      "alanlar": [
+        [
+          "Başlık",
+          "$FLOT_BASLIK_TEXT",
+          "GEOM*TEXT"
+        ],
+        [
+          "DVE metni",
+          "$FLOT_DVE_TEXT",
+          "GEOM*TEXT"
+        ],
+        [
+          "Görsel yolu",
+          "$FLOT_IMAGE_SEC",
+          "IMAGE"
+        ]
+      ]
+    }
+  },
   "turler": {
     "KJ_CIFT_1": {
       "yuvalar": null
@@ -138,5 +228,9 @@
   },
   "kelebek_ayar": {
     "katman": "MAIN"
+  },
+  "yanitlar": {
+    "aday:ozel:CANLI": "evet",
+    "aday:oge:ht_spor_amerikada": "evet"
   }
 }

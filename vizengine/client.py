@@ -2,7 +2,7 @@
 Salt okunur Viz Engine TCP istemcisi.
 
 Guvenlik kurallari (kodla zorlanir, config ile acilamaz):
-  * Yalnizca loopback adrese baglanir (127.0.0.1 / localhost / ::1).
+  * Yalnizca 127.0.0.1 adresine baglanir.
   * Yalnizca okuma komutlari gonderir: fiil GET, GET_*, IS_* olmali.
     SET / START / STOP / LOAD / SAVE / DELETE ... hepsi reddedilir.
   * Graphic Hub'dan yol ile sahne cekmeyi (SCENE*/yol*...) reddeder;
@@ -14,7 +14,7 @@ import re
 import socket
 import threading
 
-LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+LOOPBACK = frozenset({"127.0.0.1"})
 _VERB_OK = re.compile(r"^(GET|GET_[A-Z_]+|IS_[A-Z_]+)(\s.*)?$")
 # SCENE*#808*... (yuklu nesne) serbest, SCENE*/HT/...*... (GH'dan cekme) yasak
 _DB_PATH = re.compile(r"^SCENE\*(?!#)", re.IGNORECASE)
@@ -32,7 +32,7 @@ def check_command(cmd: str) -> str:
     cmd = cmd.strip()
     if not cmd:
         raise VizCommandBlocked("bos komut")
-    if "\n" in cmd or "\0" in cmd:
+    if "\n" in cmd or "\r" in cmd or "\0" in cmd:
         raise VizCommandBlocked("komut tek satir olmali")
     parts = cmd.split(" ", 1)
     verb = parts[1].strip() if len(parts) == 2 else ""
@@ -61,7 +61,9 @@ class VizClient:
     # -- baglanti -----------------------------------------------------------
     def connect(self) -> "VizClient":
         if self._sock is None:
-            s = socket.create_connection((self.host, self.port), timeout=self.timeout)
+            if self.host != "127.0.0.1":
+                raise VizCommandBlocked("Yalnızca 127.0.0.1 kullanılabilir.")
+            s = socket.create_connection(("127.0.0.1", self.port), timeout=self.timeout)
             s.settimeout(self.timeout)
             self._sock = s
         return self
@@ -88,7 +90,9 @@ class VizClient:
 
     def send(self, cmd: str) -> str:
         """Komutu gonderir, 'id ' onekini soyulmus cevabi dondurur. ERROR -> VizError."""
-        cmd = check_command(cmd)
+        return self._istek(check_command(cmd))
+
+    def _istek(self, cmd: str, *, kesin=False) -> str:
         with self._lock:
             self.connect()
             self._seq += 1
@@ -108,8 +112,12 @@ class VizClient:
         prefix = f"{seq} "
         if text.startswith(prefix):
             text = text[len(prefix):]
+        elif kesin and text != str(seq):
+            raise VizError("Engine yanıtının işlem numarası eşleşmedi.")
+        elif kesin:
+            text = ""
         text = text.rstrip()
-        if text.startswith("ERROR"):
+        if text.startswith("ERROR") or kesin and text.upper().startswith(("ERR", "FAIL")):
             raise VizError(text)
         return text
 

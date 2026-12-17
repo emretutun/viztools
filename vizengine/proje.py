@@ -118,6 +118,14 @@ def kayitlar():
     return sorted(gruplar.values(), key=lambda x: -x["zaman"])
 
 
+def kelebek_taramalari():
+    """Tek sahneyle başlayan uygulama için de kayıtlı proje taramalarını sun."""
+    for grup, kimlik, dosya in _dosyalar():
+        resim = dosya.with_suffix(".jpg")
+        onizleme = str(resim) if resim.is_file() and resim.resolve().is_relative_to(Path(PROJE_DIR).resolve()) else None
+        yield str(dosya), grup, "/" + kimlik[:-5], onizleme
+
+
 def _model(f):
     m = json.loads(f.read_text(encoding="utf-8-sig"))
     if not isinstance(m, dict) or not {"scene", "containers", "directors"} <= m.keys():

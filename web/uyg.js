@@ -24,6 +24,9 @@ async function uygYukle() {
       $("#uAd").oninput();
     }
     UYG.kelebekAday = r.kelebek_adaylari || [];
+    UYG.kelebekElle = [];
+    UYG.kelebekKaynak = UYG.kelebekAday.find(k=>r.sahne_yolu?.startsWith("/"+k.kaynak+"/"))?.kaynak || "";
+    UYG.kelSecili = 0;
     UYG.viaDosyalari = r.via_files || [];
     UYG.kelebekSecili = null;   // null: henuz dokunulmadi (guncellemede plandakiler secili gelir)
     UYG.yolEngineden = !!r.yol_engineden;
@@ -257,19 +260,60 @@ function kalemSatiri(x) {
 // ---------------------------------------------------------------- kelebekler
 // Kelebek ayri sahnedir: Artist'te acilip taranir; taranmis kelebekler burada listelenir, secilenler uygulamaya eklenir.
 /** Kelebek kimligi: sahne yolu. Ayni adli sahne (3LU_SAG_DSF) her programda ayri sahnedir; taranmamis olan "elle/<ad>". */
-const kid = k => k.sahne || ("elle/" + k.anahtar);
+const kid = k => (k.sahne || ("elle/" + k.anahtar)).toLowerCase();
 
 function kelebekSecim() {
   if (UYG.kelebekSecili) return UYG.kelebekSecili;
-  const plandaki = projeGecerli() ? [] : (UYG.meta && UYG.meta.kelebekler || []).map(kid);
+  const plandaki = (projeGecerli()?.kelebekler || UYG.meta?.kelebekler || []).map(kid);
   return UYG.kelebekSecili = new Set(plandaki);
 }
 
 function kelebekTumu() {
-  const aday = UYG.kelebekAday || [];
-  const plandaki = (UYG.meta && UYG.meta.kelebekler || []).filter(k => !aday.some(a => kid(a) === kid(k)));
-  const elle = (UYG.kelebekElle || []).filter(k => !aday.some(a => kid(a) === kid(k)) && !plandaki.some(a => kid(a) === kid(k)));
-  return [...aday, ...plandaki, ...elle];
+  const tumu = new Map();
+  for (const k of [...(UYG.kelebekElle || []), ...(UYG.meta?.kelebekler || []), ...(UYG.kelebekAday || [])])
+    tumu.set(kid(k), k);
+  for (const k of projeGecerli()?.kelebekler || [])
+    tumu.set(kid(k), {...tumu.get(kid(k)), ...k});
+  return [...tumu.values()];
+}
+
+// Adla eklemede gerçek taramayı kullan. Aynı adlı iki projeden rastgele birini seçme.
+function kelebekBul(ad, klasor, tumu) {
+  const yol = ad.includes("/") ? "/" + ad.replace(/^\/+/, "") : "";
+  const isim = yol ? yol.split("/").pop() : ad;
+  const taramalar = tumu.filter(k => araMetin(k.anahtar) === araMetin(isim));
+  let aday = taramalar.filter(k => k.sahne);
+  if (yol) aday = aday.filter(k => kid(k) === yol.toLowerCase());
+  else if (klasor) aday = aday.filter(k => kid(k).slice(0, kid(k).lastIndexOf("/")) === kelebekKlasoru(klasor).toLowerCase());
+  else if (UYG.kelebekKaynak)
+    aday = aday.filter(k => k.kaynak === UYG.kelebekKaynak);
+  if (aday.length === 1) return {k:aday[0]};
+  if (aday.length > 1) return {hata:ad+" birden fazla projede var. Kaynak seçin veya tam sahne yolunu yazın."};
+  if (!yol && klasor && !taramalar.some(k=>k.sahne) && taramalar.length === 1)
+    return {k:taramalar[0]};
+  if (!yol && !taramalar.length) {
+    const k = kelebekAddan(ad);
+    if (k) return {k};
+  }
+  return {hata:ad+" için geçerli sahne yolu bulunamadı. Kelebek klasörünü kontrol edin veya .via arşivini okuyun."};
+}
+
+function kelebekIsaretle(k, durum) {
+  const secili = kelebekSecim();
+  if (!durum) { secili.delete(kid(k)); return; }
+  for (const diger of kelebekTumu())
+    if (araMetin(diger.anahtar) === araMetin(k.anahtar)) secili.delete(kid(diger));
+  secili.add(kid(k));
+}
+
+function kelebekYenile(son) {
+  if (son) {
+    UYG.grSekme = "Kelebek";
+    UYG.kelSecili = Math.max(0, planKelebekler().findIndex(k => k.anahtar === son.anahtar));
+  }
+  kelebekCiz();
+  uygulamaOzeti();
+  onizlemeIste();
 }
 
 /** Taranmamis kelebek: Show TV adlandirmasiyla (ISIM1 / TITLE1 / isimlik_bg_1) addan kurulur; pencere sayisi addaki 2LI / 3LU'dan. */
@@ -280,17 +324,22 @@ function kelebekAddan(ad) {
   return { anahtar: ad, etiket: ad.replace(/_/g, " "), sahne: "", akis: "duz", pencereler, adet: n, kaynak: "elle (taranmadı)" };
 }
 
+function kelebekKlasoru(yol) {
+  const ad = yol.trim().replace(/^\/+|\/+$/g, "");
+  return ad ? "/" + ad : "";
+}
+
 function kelebekCiz() {
   const kutu = $("#uKelebekler"); if (!kutu) return;
   kutu.innerHTML = "";
   $("#dKelebekOzet").textContent = kelebekSecim().size || "";
-  const secili = kelebekSecim(), tumu = kelebekTumu(), klasor = $("#uKelebek").value.trim().replace(/\/+$/, "");
+  const secili = kelebekSecim(), tumu = kelebekTumu(), klasor = kelebekKlasoru($("#uKelebek").value);
   const pr = projeGecerli();
   if (pr) {
     const d = el("div", "proje-ozet");
       d.appendChild(el("b", null, "Açılış programı · " + pr.ad));
       pr.programlar.forEach(p=>d.appendChild(el("div","small",p.ad+" · "+p.sahne.split("/").pop()+" · "+p.grafikler.length+" grafik, "+p.kelebekler.length+" kelebek")));
-    d.appendChild(el("div", "small", "KELEBEK sekmesi: " + (pr.kelebekler.length ? pr.kelebekler.length + " sahne" : "yok")));
+    d.appendChild(el("div", "small", "KELEBEK sekmesi · " + secili.size + " sahne"));
     [...new Set(pr.grafikler.map(g => g.klasor))].forEach(k =>
       d.appendChild(el("div", "small", k + " sekmesi: " + pr.grafikler.filter(g => g.klasor === k).map(g => g.etiket).join(", "))));
     d.appendChild(el("div", "muted small", "GRAFİK penceresindeki sekmeleri değiştirmek için Programları düzenle düğmesini kullanın."));
@@ -298,8 +347,7 @@ function kelebekCiz() {
     $("#dKelebekOzet").textContent = planKelebekler().length || "";
   }
   kutu.appendChild(el("div", "muted small",
-    "viztools Graphic Hub klasörünü okuyamaz; klasör yolu yalnızca sahne yolunu kurmak içindir. Kelebekleri üç yoldan biriyle ekleyin: " +
-    "(1) klasörü yazıp o klasörün .via arşivinden topluca alın, (2) her kelebeği Artist'te açıp tarayın, (3) Show TV adlandırmasındaki (ISIM1 / TITLE1) kelebeklerin adlarını aşağıya yazın."));
+    "Kayıtlı sahneyi adıyla veya tam yoluyla ekleyin. Birden çok ad için araya virgül koyun. Taranmamış 2LI / 3LU sahnelerde klasör ve standart isim alanları kullanılır."));
 
   if ((UYG.viaDosyalari || []).length) {
     const s = el("div"), sec = document.createElement("select"), b = el("button", "btn", "Arşivdeki kelebekleri topluca al");
@@ -308,7 +356,7 @@ function kelebekCiz() {
     b.onclick = async () => {
       b.disabled = true; b.textContent = "Arşiv okunuyor...";
       try {
-        const r = await api("/api/kelebek/via", { path: sec.value, klasor: $("#uKelebek").value.trim() });
+        const r = await api("/api/kelebek/via", { path: sec.value, klasor });
         UYG.kelebekAday = r.kelebek_adaylari || []; UYG.kelebekKaynak = sec.options[sec.selectedIndex].text;
         toast(r.alinan.length + " kelebek sahnesi alındı" + (r.hatali.length ? ", " + r.hatali.length + " sahne okunamadı" : ""));
       } catch (e) { toast(e.message, true); }
@@ -320,14 +368,24 @@ function kelebekCiz() {
   // (3) addan ekleme
   const e = el("div"), giris = document.createElement("input"), eb = el("button", "btn", "Adıyla ekle");
   e.style.cssText = "display:flex;gap:6px;margin:6px 0"; giris.className = "input mono"; giris.style.flex = "1"; eb.type = "button";
-  giris.placeholder = "2LI_ESIT, 3LU_ESIT, 3LU_ORTA_DSF ...";
+  giris.placeholder = "Sahne adı veya tam yolu";
+  giris.onkeydown = event => { if (event.key === "Enter") { event.preventDefault(); eb.click(); } };
   eb.onclick = () => {
-    const adlar = giris.value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean), kotu = [];
+    const adlar = giris.value.split(/[,;]+/).map(x=>x.trim()).filter(Boolean)
+      .flatMap(x=>x.includes("/") || tumu.some(k=>araMetin(k.anahtar)===araMetin(x)) ? [x] : x.split(/\s+/));
+    const kotu = [];
+    let son;
     UYG.kelebekElle = UYG.kelebekElle || [];
-    adlar.forEach(ad => { const k = kelebekAddan(ad); if (!k) { kotu.push(ad); return; }
-      if (!kelebekTumu().some(x => kid(x) === kid(k))) UYG.kelebekElle.push(k); secili.add(kid(k)); });
-    if (kotu.length) toast("Adında pencere sayısı (2LI, 3LU...) olmayanlar eklenmedi: " + kotu.join(", "), true);
-    kelebekCiz();
+    for (const ad of adlar) {
+      const {k,hata} = kelebekBul(ad, klasor, kelebekTumu());
+      if (hata) { kotu.push(hata); continue; }
+      if (!kelebekTumu().some(x => kid(x) === kid(k))) UYG.kelebekElle.push(k);
+      kelebekIsaretle(k,true);
+      son = k;
+    }
+    if (son) { kelebekYenile(son); gorunumSec("kelebek"); }
+    if (kotu.length) toast(kotu.join(" "),true);
+    else if (son) toast(son.anahtar+" seçili · "+secili.size+" kelebek");
   };
   e.appendChild(giris); e.appendChild(eb); kutu.appendChild(e);
   if (!tumu.length) return;
@@ -342,8 +400,14 @@ function kelebekCiz() {
     .forEach(([v, t]) => { const o = el("option", null, t); o.value = v; suz.appendChild(o); });
   suz.value = UYG.kelebekKaynak || "";
   suz.onchange = () => { UYG.kelebekKaynak = suz.value; kelebekCiz(); };
-  hepsi.onclick = () => { goster.forEach(k => secili.add(kid(k))); kelebekCiz(); };
-  hic.onclick = () => { secili.clear(); kelebekCiz(); };
+  hepsi.onclick = () => {
+    const liste = goster.filter(k => (!UYG.kelebekKaynak || k.kaynak === UYG.kelebekKaynak) && (k.sahne || klasor));
+    if (new Set(liste.map(k=>araMetin(k.anahtar))).size !== liste.length)
+      return toast("Aynı adda sahneler var. Önce kaynak seçin.", true);
+    liste.forEach(k => kelebekIsaretle(k,true));
+    kelebekYenile();
+  };
+  hic.onclick = () => { secili.clear(); kelebekYenile(); };
   ust.appendChild(suz); ust.appendChild(hepsi); ust.appendChild(hic); kutu.appendChild(ust);
   kutu.appendChild(el("div", "muted small", secili.size + " kelebek seçili"));
 
@@ -351,11 +415,9 @@ function kelebekCiz() {
     const satir = el("label"), c = document.createElement("input"), yazi = el("span", "small");
     satir.style.cssText = "display:flex;gap:8px;align-items:flex-start;margin:4px 0;cursor:pointer";
     c.type = "checkbox"; c.checked = secili.has(kid(k)); c.style.marginTop = "3px";
-    c.onchange = () => { c.checked ? secili.add(kid(k)) : secili.delete(kid(k)); kelebekCiz(); };
+    c.onchange = () => { kelebekIsaretle(k,c.checked); kelebekYenile(c.checked ? k : null); };
     const akis = { duz: "yazı + katman", stage: "tüm animasyon", director: "IN / İSİM animasyonlu" }[k.akis] || k.akis;
-    const elle = (k.kaynak || "").startsWith("elle");
-    const yol = k.sahne || (elle ? (klasor ? klasor + "/" + k.anahtar : "YOL YOK: kelebek klasörünü yazın")
-                                 : "YOL YOK: klasörünü yazıp arşivi yeniden alın ya da sahneyi engine'den tarayın");
+    const yol = k.sahne || (klasor ? klasor + "/" + k.anahtar : "YOL YOK: kelebek klasörünü yazın");
     yazi.textContent = `${k.etiket} · ${k.adet || (k.pencereler || []).length} pencere · ${akis} · ${yol} · ${k.kaynak || "tarama"}`;
     satir.appendChild(c); satir.appendChild(yazi); kutu.appendChild(satir);
   });
@@ -368,8 +430,8 @@ function projeGecerli() {
 }
 function projeEkleri(plan) {
   const p = projeGecerli(); if (!p) return;
-  const var_ = new Set((plan.kelebekler || []).map(k => (k.sahne || k.anahtar).toLowerCase()));
-  plan.kelebekler = (plan.kelebekler || []).concat(p.kelebekler.filter(k => !var_.has((k.sahne || k.anahtar).toLowerCase())));
+  // Seçim ilk açılışta programdan gelir. Kullanıcının kaldırdıklarını geri ekleme.
+  plan.kelebekler ??= p.kelebekler;
   plan.grafikler = p.grafikler;
   plan.program_adi = p.ad;
   plan.programlar = p.programlar;
@@ -377,10 +439,11 @@ function projeEkleri(plan) {
 
 function kelebekPlan(klasor) {
   const secili = kelebekSecim();
+  klasor = kelebekKlasoru(klasor);
   return kelebekTumu().filter(k => secili.has(kid(k))).map(k => {
     const c = Object.assign({}, k); delete c.kaynak;
-    // Klasor yalnizca adiyla eklenen (taranmamis) kelebege uygulanir; taranmis sahnenin yolu taramasindan gelir
-    if (!c.sahne && klasor && (k.kaynak || "").startsWith("elle")) c.sahne = klasor.replace(/\/+$/, "") + "/" + c.anahtar;
+    // Klasörü yalnızca yolu eksik sahnelerde kullan.
+    if (!c.sahne && klasor) c.sahne = klasor + "/" + c.anahtar;
     return c;
   });
 }
@@ -470,14 +533,18 @@ function planGrafikler() { const p = projeGecerli(); return p ? p.grafikler : (U
 const resimAdresi = (yol) => "/api/proje/resim?yol=" + encodeURIComponent(yol);
 
 function grafikPencereBoya(kutu) {
-  const grafikler = planGrafikler(), sekmeler = [];
-  if (planKelebekler().length) sekmeler.push("Kelebek");
+  const grafikler = planGrafikler(), kelebekler = planKelebekler(), sekmeler = [];
+  if (kelebekler.length) sekmeler.push("Kelebek");
   [...new Set(grafikler.map(g => g.klasor))].forEach(k => sekmeler.push(k));
+  const kisayollar = [...new Set(kelebekler.map(k=>k.bolum).filter(b=>b && !sekmeler.includes(b)))];
+  sekmeler.push(...kisayollar);
   if (!sekmeler.length) { kelebekBoya(kutu); return; }
   if (!sekmeler.includes(UYG.grSekme)) UYG.grSekme = grafikler[0]?.klasor || sekmeler[0];
-  if (UYG.grSekme === "Kelebek") kelebekBoya(kutu); else grafikSayfaBoya(kutu, grafikler.filter(g => g.klasor === UYG.grSekme));
+  if (UYG.grSekme === "Kelebek") kelebekBoya(kutu, kelebekler);
+  else if (kisayollar.includes(UYG.grSekme)) kelebekBoya(kutu, kelebekler.filter(k=>k.bolum===UYG.grSekme));
+  else grafikSayfaBoya(kutu, grafikler.filter(g => g.klasor === UYG.grSekme));
   const serit = el("div", "oz-sekme");
-  sekmeler.forEach(a => { const b = el("button", a === UYG.grSekme ? "sec" : null, a); b.type = "button"; b.onclick = () => { UYG.grSekme = a; onizlemeBoya(); }; serit.appendChild(b); });
+  sekmeler.forEach(a => { const b = el("button", a === UYG.grSekme ? "sec" : null, a); b.type = "button"; b.onclick = () => { UYG.grSekme = a; UYG.kelSecili = 0; onizlemeBoya(); }; serit.appendChild(b); });
   kutu.prepend(serit);
   const p = kutu.querySelector(".oz-pencere"); if (p) p.style.top = "34px";
   if (kutu.style.height) kutu.style.height = (parseFloat(kutu.style.height) + 34) + "px";
@@ -619,8 +686,7 @@ function kjBoya(kutu, r) {
 }
 
 // ---- Kelebek penceresi (KelebekForm'un yerlesimi; duzenlenmez, yalnizca gosterilir)
-function kelebekBoya(kutu) {
-  const liste = planKelebekler();
+function kelebekBoya(kutu, liste = planKelebekler()) {
   kutu.innerHTML = "";
   if (!liste.length) {
     kutu.style.height = ""; kutu.style.width = "";
@@ -639,7 +705,7 @@ function kelebekBoya(kutu) {
     const r = koy("oz-resim", 1020, 34, 440, 248, ""); const img = el("img"); img.src = resimAdresi(secili.resim); img.alt = "Kelebek sahnesinin önizleme resmi"; r.appendChild(img);
   }
   const lb = koy("oz-zebra", 12, 34, 260, H - 46, ""); lb.style.overflow = "auto";
-  liste.forEach((k, i) => { const d = el("div", i === UYG.kelSecili ? "sec" : null, k.etiket); d.onclick = () => { UYG.kelSecili = i; onizlemeBoya(); }; lb.appendChild(d); });
+  liste.forEach((k, i) => { const d = el("div", i === UYG.kelSecili ? "sec" : null, k.etiket); d.title = k.sahne || k.anahtar; d.onclick = () => { UYG.kelSecili = i; onizlemeBoya(); }; lb.appendChild(d); });
   koy("oz-yayin", 288, 10, 702, 26, " YAYINDAKİ: -");
   const n = (secili.pencereler || []).length;
   const bilgi = koy("oz-k oz-lbl", 288, 36, 700, 20, `${secili.adet || n} pencere  ·  ${n ? "" : "Yazı alanı yok  ·  "}${secili.sahne || "(yol yok)"}`); bilgi.style.fontWeight = "400"; bilgi.style.color = "#666"; bilgi.style.fontSize = "12px";
@@ -681,6 +747,8 @@ function kelebekBoya(kutu) {
                  director: "VER: BASA_CEK, katmana koy, IN · AL: BASA_CEK · isimler ayrı butonla girer" }[secili.akis] || "";
   const ak = koy("oz-k oz-lbl", 288, H - 26, 700, 20, akis); ak.style.fontWeight = "400"; ak.style.fontSize = "12px"; ak.style.color = "#555";
   kutu.appendChild(p);
+  const satir = lb.children[UYG.kelSecili];
+  if (satir) lb.scrollTop = Math.max(0, satir.offsetTop - lb.clientHeight / 2);
 }
 
 function gorunumSec(g) { UYG.gorunum = g; UYG.secim = new Set(); onizlemeBoya(); }
@@ -1023,7 +1091,7 @@ async function uret() {
     if (!sahne.startsWith("/")) throw new Error("KJ sahnesinin Graphic Hub yolunu yazın (/ ile başlar).");
     const plan = planKur();
     await rejiEkle(plan);
-    plan.sahne = sahne; plan.kelebek_klasoru = $("#uKelebek").value.trim();
+    plan.sahne = sahne; plan.kelebek_klasoru = kelebekKlasoru($("#uKelebek").value);
     plan.kelebekler = kelebekPlan(plan.kelebek_klasoru);
     projeEkleri(plan);
     plan.yerlesim = UYG.yerlesim || {};

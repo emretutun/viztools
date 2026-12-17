@@ -130,34 +130,37 @@ def etiket(ad: str) -> str:
 _ONBELLEK: dict[str, tuple] = {}
 
 
-def adaylar(klasor: str = "") -> list[dict]:
-    """
-    scenes\\ altindaki taramalardan kelebek olanlar: [{..kalem.., "tarama": json yolu}].
-    Sahne yolu taramada yoksa (.via) ve klasor verildiyse klasor + ad kullanilir.
-    """
-    out = []
-    for jp in sorted(glob.glob(os.path.join(SCENES, "*", "*.json"))):
+def adaylar(klasor: str = "", *, projeler=()) -> list[dict]:
+    """Tekil ve proje taramalarını Graphic Hub yoluna göre birleştir."""
+    out = {}
+    taramalar = [(jp, "", "", None) for jp in sorted(glob.glob(os.path.join(SCENES, "*", "*.json")))]
+    for jp, grup, yol, resim in [*taramalar, *projeler]:
         if os.path.basename(jp).startswith("kumanda"):
             continue
         try:
-            damga = os.path.getmtime(jp)
+            damga = os.stat(jp).st_mtime_ns
             if _ONBELLEK.get(jp, (None,))[0] != damga:   # onlarca tarama her istekte yeniden okunmasin
-                with open(jp, encoding="utf-8") as f:
+                with open(jp, encoding="utf-8-sig") as f:
                     model = json.load(f)
                 k = kelebek_analiz(model) if "containers" in model and "scene" in model else None
                 _ONBELLEK[jp] = (damga, k, str(model.get("scene", {}).get("source") or "") if k else "")
             _, k, kaynak_ham = _ONBELLEK[jp]
             k = dict(k) if k else None
-            model = {"scene": {"source": kaynak_ham}}
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             continue
         if not k:
             continue
         k["tarama"] = os.path.abspath(jp)
-        kaynak = str(model["scene"].get("source") or "")
-        k["kaynak"] = kaynak.split(":", 1)[1].strip() if kaynak.lower().startswith("via") and ":" in kaynak else "canlı engine"
-        out.append(k)
-    return out
+        if not k["sahne"]:
+            k["sahne"] = yol or (klasor.rstrip("/") + "/" + k["anahtar"] if klasor else "")
+        k["kaynak"] = grup or (kaynak_ham.split(":", 1)[1].strip()
+                                if kaynak_ham.lower().startswith("via") and ":" in kaynak_ham else "canlı engine")
+        if resim:
+            k["resim"] = resim
+        kimlik = (k["sahne"] or "adsiz/" + k["anahtar"]).casefold()
+        if kimlik not in out or damga >= out[kimlik][0]:
+            out[kimlik] = (damga, k)
+    return [k for _, k in out.values()]
 
 
 def via_ice_al(via_yolu: str, klasor: str = "") -> tuple[list[str], list[str]]:

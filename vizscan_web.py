@@ -304,7 +304,7 @@ class Handler(BaseHTTPRequestHandler):
                 "sahne_yolu": m["scene"].get("path") or _load_state().get("sahne_yollari", {}).get(ad, ""),
                 "yol_engineden": bool(m["scene"].get("path")),
                 "liste": U.kalemler(m, an),
-                "kelebek_adaylari": [k for k in kelebek_adaylari() if k["anahtar"] != ad],
+                "kelebek_adaylari": [k for k in kelebek_adaylari(projeler=PROJE.kelebek_taramalari()) if k["anahtar"] != ad],
                 "via_files": _via_files(),
                 "sorular": an["sorular"],
                 "kararlar": an.get("kararlar", []),
@@ -488,7 +488,7 @@ class Handler(BaseHTTPRequestHandler):
             with _lock:
                 ad = STATE["model"]["scene"]["name"] if STATE["model"] else ""
             return self._json({"alinan": alinan, "hatali": hatali,
-                               "kelebek_adaylari": [k for k in kelebek_adaylari() if k["anahtar"] != ad]})
+                               "kelebek_adaylari": [k for k in kelebek_adaylari(projeler=PROJE.kelebek_taramalari()) if k["anahtar"] != ad]})
         if u.path == "/api/uygulama/kontrol":
             with _lock:
                 m, an = STATE["model"], STATE["analiz"]

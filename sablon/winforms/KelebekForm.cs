@@ -378,7 +378,7 @@ namespace __NS__
         {
             if (VizrtExt.Dokum == null) return;
             Filtrele("");
-            foreach (var k in KelebekTipleri.Tumu.Where(t => t.Bolum.Length > 0))
+            foreach (var k in KelebekTipleri.Tumu)
             {
                 lst.SelectedItem = k;
                 baslik("KELEBEK " + k.Anahtar);
